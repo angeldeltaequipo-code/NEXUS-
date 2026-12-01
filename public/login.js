@@ -17,9 +17,18 @@ document.getElementById('form').addEventListener('submit', async (ev) => {
       body: JSON.stringify({
         usuario: document.getElementById('usuario').value.trim(),
         password: document.getElementById('password').value,
+        codigo: document.getElementById('codigo').value.trim() || undefined,
       }),
     });
     const j = await r.json();
+    if (j.requiere2fa) {
+      const campo = document.getElementById('campo-codigo');
+      const primeraVez = campo.classList.contains('hidden');
+      campo.classList.remove('hidden');
+      document.getElementById('codigo').value = '';
+      document.getElementById('codigo').focus();
+      if (primeraVez) return;
+    }
     if (!r.ok) throw new Error(j.error || 'No se pudo ingresar');
     location.href = '/';
   } catch (e) {

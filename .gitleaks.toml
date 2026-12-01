@@ -1,0 +1,7 @@
+# Claves de ejemplo en pruebas y documentación (no son secretos reales)
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Datos de prueba y ejemplos"
+paths = ['''^test/''', '''^docs/''', '''\.env\.example$''', '''^edge/test_edge\.py$''']

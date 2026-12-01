@@ -1,0 +1,19 @@
+# Análisis estático de seguridad (inyecciones, XSS, rutas, etc.)
+name: CodeQL
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: '23 6 * * 1' }]
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  analizar:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { lenguaje: [javascript-typescript, python] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with: { languages: "${{ matrix.lenguaje }}", queries: security-extended }
+      - uses: github/codeql-action/analyze@v3

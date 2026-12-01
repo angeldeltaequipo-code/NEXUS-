@@ -271,7 +271,7 @@
     try { cfgMapa = (await api('/api/config')).mapa; } catch { cfgMapa = null; }
     const estilo = await estiloEnLinea();
     modo = estilo ? 'enlinea' : 'local';
-    maplibregl.setWorkerUrl('/vendor/maplibre/maplibre-gl-csp-worker.js');
+    if (!window.maplibregl) await new Promise((ok) => window.addEventListener('maplibre-listo', ok, { once: true }));
     mapa = new maplibregl.Map({
       container: 'mapa-div', style: estilo || estiloLocal(), bounds: CHILE, fitBoundsOptions: { padding: 20 },
       maxZoom: 19, minZoom: 2.5, maxPitch: 75, attributionControl: { compact: true }, dragRotate: true,

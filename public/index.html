@@ -39,6 +39,7 @@
         <div class="relative">
           <button id="btn-usuario" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50"></button>
           <div id="menu-usuario" class="hidden absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-40 py-1">
+            <button id="btn-seguridad" class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50">Seguridad de la cuenta</button>
             <button id="btn-password" class="w-full text-left px-3 py-2 text-sm hover:bg-slate-50">Cambiar contraseña</button>
             <button id="btn-salir" class="w-full text-left px-3 py-2 text-sm text-red-700 hover:bg-red-50">Cerrar sesión</button>
           </div>
@@ -303,13 +304,13 @@
     <section id="tab-usuarios" class="panel hidden space-y-6">
       <div class="card overflow-x-auto">
         <table class="w-full text-sm">
-          <thead><tr class="thead"><th class="th">Usuario</th><th class="th">Rol</th><th class="th">Alcance</th><th class="th">Estado</th><th class="th">Creado</th><th class="th text-right">Acciones</th></tr></thead>
+          <thead><tr class="thead"><th class="th">Usuario</th><th class="th">Rol</th><th class="th">Alcance</th><th class="th">Estado</th><th class="th">Seguridad</th><th class="th">Último ingreso</th><th class="th text-right">Acciones</th></tr></thead>
           <tbody id="tabla-usuarios" class="divide-y divide-slate-100"></tbody>
         </table>
       </div>
       <form id="form-usuario" class="card p-5 grid md:grid-cols-5 gap-3 items-end">
         <label><span class="kpi-label">Usuario</span><input id="u-usuario" required class="input" placeholder="guardia1"></label>
-        <label><span class="kpi-label">Contraseña (mín. 10)</span><input id="u-password" type="password" required minlength="10" class="input"></label>
+        <label><span class="kpi-label">Contraseña (mín. 12)</span><input id="u-password" type="password" required minlength="12" class="input" autocomplete="new-password"></label>
         <label><span class="kpi-label">Rol</span><select id="u-rol" class="input"><option value="operador">Operador</option><option value="admin">Administrador</option></select></label>
         <label><span class="kpi-label">Comuna (vacío = nacional)</span><input id="u-comuna" class="input" placeholder="Linares"></label>
         <button class="btn-primario">Crear usuario</button>
@@ -347,7 +348,10 @@
     <!-- ============================== AUDITORÍA -->
     <section id="tab-auditoria" class="panel hidden">
       <div class="card overflow-x-auto">
-        <div class="card-head"><h2 class="text-sm font-semibold">Registro de auditoría</h2><span class="text-xs text-muted">Últimos 200 registros</span></div>
+        <div class="card-head"><h2 class="text-sm font-semibold">Registro de auditoría</h2>
+          <div class="flex items-center gap-3"><span class="text-xs text-muted">Últimos 200 registros · firmados y encadenados</span>
+          <button id="btn-verificar-auditoria" class="btn-mini">Verificar integridad</button></div></div>
+        <div id="auditoria-integridad" class="hidden mx-5 mt-4 rounded-lg border px-4 py-3 text-sm"></div>
         <table class="w-full text-sm">
           <thead><tr class="thead"><th class="th">Fecha / hora</th><th class="th">Usuario</th><th class="th">Acción</th><th class="th">Detalle</th><th class="th">IP</th></tr></thead>
           <tbody id="tabla-auditoria" class="divide-y divide-slate-100"></tbody>
@@ -368,7 +372,7 @@
 
   <div id="toast" class="hidden fixed bottom-4 right-4 z-50 rounded-lg px-4 py-3 text-sm shadow-lg"></div>
 
-  <script src="/vendor/maplibre/maplibre-gl-csp.js"></script>
+  <script type="module" src="/maplibre-carga.js"></script>
   <script src="/mapa.js"></script>
   <script src="/app.js"></script>
 </body>

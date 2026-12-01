@@ -3,7 +3,8 @@ FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
     DATA_DIR=/app/data \
-    PORT=3000
+    PORT=3000 \
+    NODE_OPTIONS=--disable-proto=delete
 
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -14,7 +15,8 @@ COPY lib ./lib
 COPY scripts ./scripts
 COPY public ./public
 
-RUN mkdir -p /app/data && chown -R node:node /app/data
+# El código queda de solo lectura para el proceso; solo /app/data es escribible
+RUN mkdir -p /app/data && chown -R node:node /app/data && chmod 700 /app/data
 USER node
 
 EXPOSE 3000

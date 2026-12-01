@@ -8,7 +8,6 @@ const path = require('path');
 const express = require('express');
 const { leerConfig } = require('./lib/config');
 const { abrir } = require('./lib/db');
-const bcrypt = require('bcryptjs');
 const { crearAuth, sha256 } = require('./lib/auth');
 const { analizar, normalizar } = require('./lib/plates');
 const { crearNotificador } = require('./lib/notify');
@@ -16,19 +15,26 @@ const retencion = require('./lib/retention');
 const respaldo = require('./lib/backup');
 const geo = require('./lib/geo');
 const { crearFederacion } = require('./lib/federacion');
+const seg = require('./lib/seguridad');
 const { version } = require('./package.json');
 
 function crearApp(cfg, log = console) {
   const db = abrir(cfg.dbPath);
   fs.mkdirSync(cfg.fotosDir, { recursive: true });
-  const auth = crearAuth(db, cfg);
+  // Clave maestra → subclaves independientes por uso
+  const maestra = seg.claveMaestra(cfg, log);
+  const claves = { fotos: seg.derivar(maestra, 'fotos'), secretos: seg.derivar(maestra, 'secretos-2fa'), auditoria: seg.derivar(maestra, 'auditoria'), respaldos: seg.derivar(maestra, 'respaldos') };
+  const bitacora = seg.crearBitacora(db, claves.auditoria);
+  const auth = crearAuth(db, cfg, claves.secretos);
   const notificador = crearNotificador(cfg, log);
   const federacion = crearFederacion(cfg, db, log);
 
   // Primer arranque: crear administrador si no hay usuarios
   if (db.prepare('SELECT COUNT(*) n FROM usuarios').get().n === 0) {
-    const pass = cfg.adminPasswordInicial || auth.nuevoSecreto(12);
-    auth.crearUsuario('admin', pass, 'admin');
+    const pass = cfg.adminPasswordInicial || auth.nuevoSecreto(18);
+    const problema = seg.problemaPassword(pass, 'admin');
+    if (problema && cfg.adminPasswordInicial) log.log(`[SEGURIDAD] ADVERTENCIA: ADMIN_PASSWORD es débil (${problema}). Cámbiela al ingresar.`);
+    auth.crearUsuario('admin', pass, 'admin', null, { omitirPolitica: true });
     if (!cfg.adminPasswordInicial) {
       log.log('='.repeat(64));
       log.log('[NEXUS-LPR] Usuario administrador creado');
@@ -38,11 +44,10 @@ function crearApp(cfg, log = console) {
     }
   }
 
-  const auditar = (req, accion, detalle) => {
-    db.prepare('INSERT INTO auditoria (usuario, accion, detalle, ip) VALUES (?, ?, ?, ?)')
-      .run(req.usuario?.usuario || req.camara?.id || 'anónimo', accion,
-        detalle == null ? null : (typeof detalle === 'string' ? detalle : JSON.stringify(detalle)), req.ip);
-  };
+  // Bitácora encadenada con HMAC: alterar o borrar un registro rompe la cadena
+  const auditar = (req, accion, detalle) => bitacora.registrar({
+    usuario: req.usuario?.usuario || req.camara?.id || req.nodo?.id || 'anónimo', accion, detalle, ip: req.ip,
+  });
 
   const app = express();
   app.set('trust proxy', cfg.trustProxy); // Cloudflare Tunnel / proxy local (IP real y HTTPS)
@@ -55,6 +60,7 @@ function crearApp(cfg, log = console) {
   const csp = [
     "default-src 'self'", `img-src 'self' data: blob: ${origenesMapa}`.trim(), "style-src 'self'", "script-src 'self'",
     "worker-src 'self' blob:", `connect-src 'self' ${origenesMapa}`.trim(), "frame-ancestors 'none'",
+    "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');
   app.use((req, res, next) => {
     res.set({
@@ -62,9 +68,40 @@ function crearApp(cfg, log = console) {
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': csp,
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Permitted-Cross-Domain-Policies': 'none',
     });
+    // HTTPS: el navegador no volverá a usar HTTP con este dominio durante 1 año
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    // Datos personales: nunca en la caché del navegador ni de proxies
+    if (req.path.startsWith('/api/')) res.set({ 'Cache-Control': 'no-store', Pragma: 'no-cache' });
     next();
   });
+
+  // Protección CSRF: una acción con la sesión del navegador debe venir de esta misma página.
+  // (Las cámaras y nodos usan claves en cabeceras, que un sitio ajeno no puede enviar.)
+  app.use((req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.get('X-API-Key') || req.get('X-Node-Key')) return next();
+    const sitio = req.get('Sec-Fetch-Site');
+    const origen = req.get('Origin');
+    let ajeno = sitio && !['same-origin', 'none'].includes(sitio);
+    if (!ajeno && origen && origen !== 'null') { try { ajeno = new URL(origen).host !== req.get('host'); } catch { ajeno = true; } }
+    if (ajeno || origen === 'null') return res.status(403).json({ error: 'Solicitud de origen no permitido' });
+    next();
+  });
+
+  // Límite de peticiones: por IP para personas; por credencial para cámaras y nodos
+  app.use('/api/', seg.limitador({
+    max: cfg.limitePeticionesMin ?? 600,
+    clave: (req) => (req.get('X-API-Key') || req.get('X-Node-Key') ? null : req.ip),
+  }));
+  app.use('/api/', seg.limitador({
+    max: 3000, mensaje: 'Demasiadas lecturas desde esta credencial',
+    clave: (req) => { const k = req.get('X-API-Key') || req.get('X-Node-Key'); return k ? sha256(k).slice(0, 16) : null; },
+  }));
+  const limiteLoginIp = seg.limitador({ ventanaMs: 15 * 60e3, max: 30, mensaje: 'Demasiados intentos de ingreso. Espere 15 minutos.' });
 
   app.use(express.json({ limit: '32kb' }));
   // JSON malformado → 400 en vez de caída
@@ -75,25 +112,36 @@ function crearApp(cfg, log = console) {
 
   app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
   // Motor de mapas servido desde el propio equipo (sin CDN)
-  app.use('/vendor/maplibre', express.static(path.dirname(require.resolve('maplibre-gl/dist/maplibre-gl-csp.js')), { maxAge: '7d' }));
+  app.use('/vendor/maplibre', express.static(path.join(path.dirname(require.resolve('maplibre-gl/package.json')), 'dist'), { maxAge: '7d' }));
 
   // ================================================================ público
   app.get('/api/salud', (req, res) => res.json({ ok: true, version, demo: cfg.demo, ...(cfg.demo ? { demoUsuario: 'demo', demoPassword: cfg.demoPassword } : {}) }));
 
-  app.post('/api/login', auth.limiteLogin, (req, res) => {
-    const { usuario, password } = req.body || {};
-    const u = auth.verificar(usuario, password);
-    if (!u) {
+  app.post('/api/login', limiteLoginIp, auth.limiteLogin, (req, res) => {
+    const { usuario, password, codigo } = req.body || {};
+    const r = auth.intentarLogin({ usuario, password, codigo, ip: req.ip });
+    if (!r.ok) {
+      if (r.requiere2fa && !r.codigoMalo) return res.status(401).json({ requiere2fa: true, error: 'Ingrese el código de su app de autenticación' });
       auth.registrarFallo(req.ip);
-      auditar(req, 'LOGIN_FALLIDO', { usuario: String(usuario || '').slice(0, 32) });
-      return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
+      req.usuario = null;
+      auditar(req, r.codigoMalo ? 'LOGIN_2FA_FALLIDO' : 'LOGIN_FALLIDO', { usuario: String(usuario || '').slice(0, 32), bloqueada: Boolean(r.bloqueada || r.bloqueadaAhora) });
+      if (r.bloqueadaAhora) {
+        auditar(req, 'CUENTA_BLOQUEADA', { usuario: r.u.usuario, hasta: r.hasta });
+        notificador.seguridad(`🔒 Cuenta *${r.u.usuario}* bloqueada por intentos fallidos (IP ${req.ip}).`);
+      }
+      return res.status(401).json(r.codigoMalo
+        ? { requiere2fa: true, error: 'Código incorrecto' }
+        : { error: 'Usuario o contraseña incorrectos, o cuenta bloqueada temporalmente por intentos fallidos' });
     }
+    const u = r.u;
     auth.limpiarFallos(req.ip);
-    const { token, expira } = auth.iniciarSesion(u.id);
+    const { token, expira } = auth.iniciarSesion(u.id, { ip: req.ip, agente: req.get('User-Agent') });
     req.usuario = u;
-    auditar(req, 'LOGIN');
+    auditar(req, 'LOGIN', { factor: r.factor });
+    if (r.factor === 'recuperacion') notificador.seguridad(`⚠️ *${u.usuario}* ingresó con un código de recuperación (IP ${req.ip}).`);
+    else if (u.rol === 'admin' && r.ipNueva) notificador.seguridad(`👤 Ingreso de administrador *${u.usuario}* desde una IP nueva: ${req.ip}`);
     res.set('Set-Cookie', auth.cookieHeader(token, expira, req.secure));
-    res.json({ usuario: u.usuario, rol: u.rol, comuna: u.comuna || null });
+    res.json({ usuario: u.usuario, rol: u.rol, comuna: u.comuna || null, configurar2fa: Boolean(cfg.exigir2faAdmin && u.rol === 'admin' && !u.totp_activo) });
   });
 
   app.post('/api/logout', (req, res) => {
@@ -285,7 +333,7 @@ function crearApp(cfg, log = console) {
         return res.status(400).json({ error: 'Se espera una imagen JPEG' });
       }
       const archivo = `ev-${ev.id}.jpg`;
-      fs.writeFileSync(path.join(cfg.fotosDir, archivo), req.body);
+      fs.writeFileSync(path.join(cfg.fotosDir, archivo), seg.cifrar(claves.fotos, req.body), { mode: 0o600 }); // cifrada en disco
       db.prepare('UPDATE eventos SET foto = ? WHERE id = ?').run(archivo, ev.id);
       res.status(201).json({ ok: true });
     });
@@ -318,6 +366,48 @@ function crearApp(cfg, log = console) {
     ? { sql: `${col} = ?`, args: [req.usuario.comuna] } : { sql: '1=1', args: [] });
 
   app.get('/api/yo', sesion, (req, res) => res.json(req.usuario));
+
+  // ---- seguridad de la propia cuenta: 2FA y sesiones
+  app.get('/api/yo/seguridad', sesion, (req, res) => {
+    res.json({ ...auth.estadoSeguridad(req.usuario.id), sesiones: auth.sesionesDe(req.usuario.id, req.sessionToken), inactividadMin: cfg.sesionInactividadMin ?? 30 });
+  });
+  app.post('/api/yo/2fa/iniciar', sesion, noEnDemo, async (req, res) => {
+    if (!auth.verificar(req.usuario.usuario, (req.body || {}).password)) return res.status(400).json({ error: 'Contraseña incorrecta' });
+    const { secreto, uri } = auth.iniciar2fa(req.usuario.id, req.usuario.usuario);
+    const svg = await require('qrcode').toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    res.json({ secreto, qr: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` });
+  });
+  app.post('/api/yo/2fa/activar', sesion, noEnDemo, (req, res) => {
+    try {
+      const codigos = auth.activar2fa(req.usuario.id, String((req.body || {}).codigo || '').replace(/\s/g, ''));
+      auth.revocarOtras(req.usuario.id, req.sessionToken);
+      auditar(req, '2FA_ACTIVAR');
+      res.json({ ok: true, codigosRecuperacion: codigos });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+  app.post('/api/yo/2fa/desactivar', sesion, noEnDemo, (req, res) => {
+    const est = auth.estadoSeguridad(req.usuario.id);
+    if (est.dosFactoresObligatorio) return res.status(400).json({ error: 'La verificación en dos pasos es obligatoria para administradores' });
+    const { password, codigo } = req.body || {};
+    const u = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(req.usuario.id);
+    if (!auth.verificar(req.usuario.usuario, password) || !u.totp_activo || !auth.validarSegundoFactor(u, codigo)) {
+      return res.status(400).json({ error: 'Contraseña o código incorrectos' });
+    }
+    auth.desactivar2fa(req.usuario.id);
+    auditar(req, '2FA_DESACTIVAR');
+    res.json({ ok: true });
+  });
+  app.delete('/api/yo/sesiones/:id', sesion, (req, res) => {
+    const n = auth.revocarSesion(req.usuario.id, Number(req.params.id));
+    if (!n) return res.status(404).json({ error: 'Sesión no encontrada' });
+    auditar(req, 'SESION_REVOCAR', { sesion: Number(req.params.id) });
+    res.json({ ok: true });
+  });
+  app.post('/api/yo/sesiones/cerrar-otras', sesion, noEnDemo, (req, res) => {
+    const n = auth.revocarOtras(req.usuario.id, req.sessionToken);
+    auditar(req, 'SESIONES_CERRAR_OTRAS', { cerradas: n });
+    res.json({ ok: true, cerradas: n });
+  });
 
   const filaEvento = (e) => ({
     id: e.id, pasaje: e.pasaje, patente: e.patente, estado: e.estado, nivel: e.nivel,
@@ -434,11 +524,15 @@ function crearApp(cfg, log = console) {
   });
 
   app.get('/api/eventos/:id/foto', sesion, (req, res) => {
-    const ev = db.prepare('SELECT id, foto, patente FROM eventos WHERE id = ?').get(Number(req.params.id));
+    const al = alcance(req); // un operador comunal solo ve fotos de su comuna
+    const ev = db.prepare(`SELECT id, foto, patente FROM eventos WHERE id = ? AND ${al.sql}`).get(Number(req.params.id), ...al.args);
     if (!ev || !ev.foto) return res.status(404).json({ error: 'Sin foto' });
+    let img;
+    try { img = seg.descifrar(claves.fotos, fs.readFileSync(path.join(cfg.fotosDir, path.basename(ev.foto)))); }
+    catch { return res.status(404).json({ error: 'Foto no disponible' }); }
     auditar(req, 'FOTO_VER', { evento: ev.id, patente: ev.patente });
     res.set('Cache-Control', 'private, no-store');
-    res.sendFile(path.join(cfg.fotosDir, path.basename(ev.foto)));
+    res.type('image/jpeg').send(img);
   });
 
   // ---- cámaras
@@ -570,8 +664,9 @@ function crearApp(cfg, log = console) {
 
   // ---- usuarios
   app.get('/api/usuarios', soloAdminNacional, (req, res) => {
-    res.json(db.prepare('SELECT id, usuario, rol, comuna, activo, creado FROM usuarios ORDER BY id').all()
-      .map((u) => ({ ...u, activo: Boolean(u.activo) })));
+    const ahora = new Date().toISOString();
+    res.json(db.prepare('SELECT id, usuario, rol, comuna, activo, creado, totp_activo, bloqueado_hasta, ultimo_login FROM usuarios ORDER BY id').all()
+      .map(({ totp_activo, bloqueado_hasta, ...u }) => ({ ...u, activo: Boolean(u.activo), dosFactores: Boolean(totp_activo), bloqueado: Boolean(bloqueado_hasta && bloqueado_hasta > ahora) })));
   });
 
   app.post('/api/usuarios', soloAdminNacional, (req, res) => {
@@ -589,7 +684,13 @@ function crearApp(cfg, log = console) {
     const id = Number(req.params.id);
     const u = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id);
     if (!u) return res.status(404).json({ error: 'Usuario no encontrado' });
-    const { activo } = req.body || {};
+    const { activo, desbloquear, reiniciar2fa, cerrarSesiones } = req.body || {};
+    if (desbloquear) { auth.desbloquear(id); auditar(req, 'USUARIO_DESBLOQUEAR', { usuario: u.usuario }); }
+    if (reiniciar2fa) {
+      if (u.id === req.usuario.id) return res.status(400).json({ error: 'Otro administrador debe reiniciar su verificación en dos pasos' });
+      auth.desactivar2fa(id); auth.revocarTodas(id); auditar(req, 'USUARIO_2FA_REINICIAR', { usuario: u.usuario });
+    }
+    if (cerrarSesiones) { auth.revocarTodas(id); auditar(req, 'USUARIO_CERRAR_SESIONES', { usuario: u.usuario }); }
     if (typeof activo === 'boolean') {
       if (!activo && u.id === req.usuario.id) return res.status(400).json({ error: 'No puede desactivarse a sí mismo' });
       db.prepare('UPDATE usuarios SET activo = ? WHERE id = ?').run(activo ? 1 : 0, id);
@@ -603,12 +704,19 @@ function crearApp(cfg, log = console) {
   app.post('/api/yo/password', sesion, noEnDemo, (req, res) => {
     const { actual, nueva } = req.body || {};
     if (!auth.verificar(req.usuario.usuario, actual)) return res.status(400).json({ error: 'Contraseña actual incorrecta' });
-    if (typeof nueva !== 'string' || nueva.length < 10) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 10 caracteres' });
-    db.prepare('UPDATE usuarios SET hash = ? WHERE id = ?').run(bcrypt.hashSync(nueva, 12), req.usuario.id);
-    db.prepare('DELETE FROM sesiones WHERE usuario_id = ? AND token_hash != ?')
-      .run(req.usuario.id, sha256(req.sessionToken));
+    if (nueva === actual) return res.status(400).json({ error: 'La nueva contraseña debe ser distinta' });
+    try { auth.cambiarPassword(req.usuario.id, nueva, req.usuario.usuario); } catch (e) { return res.status(400).json({ error: e.message }); }
+    auth.revocarOtras(req.usuario.id, req.sessionToken); // cierra la sesión en los demás equipos
     auditar(req, 'PASSWORD_CAMBIO');
     res.json({ ok: true });
+  });
+
+  /** Verifica que la bitácora no haya sido alterada (cadena HMAC completa) */
+  app.get('/api/auditoria/verificar', soloAdminNacional, (req, res) => {
+    const r = bitacora.verificar();
+    if (!r.ok) notificador.seguridad(`🚨 La bitácora de auditoría fue ALTERADA (registro #${r.rotoEn}: ${r.razon}).`);
+    auditar(req, 'AUDITORIA_VERIFICAR', { ok: r.ok, registros: r.registros });
+    res.json(r);
   });
 
   app.get('/api/auditoria', soloAdminNacional, (req, res) => {
@@ -744,6 +852,7 @@ function crearApp(cfg, log = console) {
     res.json({
       retencionDias: cfg.retentionDays, retencionAlertasDias: cfg.alertRetentionDays,
       telegram: Boolean(cfg.telegramToken && cfg.telegramChatId), zonaHoraria: cfg.timezone, version,
+      seguridad: { exigir2faAdmin: Boolean(cfg.exigir2faAdmin), inactividadMin: cfg.sesionInactividadMin ?? 30 },
       nodo: cfg.nodoNombre, regiones: geo.REGIONES, conectividades: geo.CONECTIVIDADES, energias: geo.ENERGIAS,
       federacion: federacion.info(), bateriaMinima: cfg.bateriaMinima,
       mapa: cfg.mapaEnLinea ? { estilo: cfg.mapaEstilo, satelite: cfg.mapaSatelite } : null,
@@ -760,20 +869,20 @@ function crearApp(cfg, log = console) {
     res.status(500).json({ error: 'Error interno' });
   });
 
-  return { app, db, auth, federacion };
+  return { app, db, auth, federacion, bitacora, claves };
 }
 
 if (require.main === module) {
   const cfg = leerConfig();
   // Demo: la clave de admin la conoce solo el proceso (los visitantes entran como "demo")
   if (cfg.demo && !cfg.adminPasswordInicial) cfg.adminPasswordInicial = require('crypto').randomBytes(16).toString('base64url');
-  const { app, db, federacion, auth } = crearApp(cfg);
+  const { app, db, federacion, auth, bitacora, claves } = crearApp(cfg);
   if (cfg.demo && !db.prepare("SELECT 1 FROM usuarios WHERE usuario = 'demo'").get()) {
-    auth.crearUsuario('demo', cfg.demoPassword, 'operador');
+    auth.crearUsuario('demo', cfg.demoPassword, 'operador', null, { omitirPolitica: true });
   }
-  retencion.programar(db, cfg, console);
+  retencion.programar(db, cfg, console, bitacora);
   federacion.programar();
-  respaldo.programar(db, cfg, console);
+  respaldo.programar(db, cfg, console, claves.respaldos);
   const server = app.listen(cfg.port, cfg.host, () => {
     console.log(`[NEXUS-LPR] v${version} operativo en http://${cfg.host}:${cfg.port}`);
     console.log(`[NEXUS-LPR] Datos en ${cfg.dataDir} · retención ${cfg.retentionDays} días (alertas ${cfg.alertRetentionDays})`);

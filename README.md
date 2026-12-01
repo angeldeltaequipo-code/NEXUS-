@@ -32,6 +32,14 @@ Piloto: Linares, Región del Maule.
 
 ![Rastreo de un vehículo robado por la Ruta 5](docs/img/rastreo.png)
 
+## Seguridad
+
+Verificación en dos pasos obligatoria para administradores · bloqueo de cuentas ·
+fotos y respaldos cifrados (AES-256-GCM) · bitácora firmada a prueba de alteraciones ·
+protección CSRF/XSS/clickjacking · contenedores endurecidos · pruebas, CodeQL y
+Dependabot en cada cambio. Detalle en [docs/SEGURIDAD.md](docs/SEGURIDAD.md);
+reportes privados según [SECURITY.md](SECURITY.md).
+
 ## Probar online
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/angeldeltaequipo-code/NEXUS-)
@@ -74,6 +82,7 @@ NEXUS_API_KEY=<clave> RTSP_URL=video-pasaje.mp4 python3 edge/edge_daemon.py
 | [GUIA_INSTALACION.md](docs/GUIA_INSTALACION.md) | Instalación en terreno, cámaras, Telegram, acceso remoto, respaldos |
 | [GUIA_CAMARAS.md](docs/GUIA_CAMARAS.md) | Qué comprar, cómo instalar y configurar las cámaras |
 | [LEY_21719.md](docs/LEY_21719.md) | Checklist de cumplimiento y modelo de cartel |
+| [SEGURIDAD.md](docs/SEGURIDAD.md) | Controles de seguridad, puesta en marcha segura y respuesta a incidentes |
 | [DESPLIEGUE_ONLINE.md](docs/DESPLIEGUE_ONLINE.md) | Publicar en internet (Render), dominio .cl, cámaras conectadas a la nube |
 | [INVESTIGACION.md](docs/INVESTIGACION.md) | Búsqueda parcial y por color, varios lugares, convoy, motivo, transparencia |
 | [RED_NACIONAL.md](docs/RED_NACIONAL.md) | Etapas de crecimiento, federación, nodos Starlink + solar, demo nacional |

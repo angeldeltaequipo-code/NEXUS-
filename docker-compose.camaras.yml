@@ -14,6 +14,11 @@ services:
     build: ./edge
     container_name: nexus-camara-01
     restart: unless-stopped
+    # Endurecimiento: sin privilegios extra, sin capacidades del kernel, sistema de archivos de solo lectura
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
     env_file: ./edge/camaras/camara-01.env
     volumes:
       - camara01-estado:/app/estado

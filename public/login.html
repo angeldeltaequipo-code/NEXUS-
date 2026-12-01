@@ -33,6 +33,12 @@
         <input id="password" type="password" autocomplete="current-password" required
           class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent">
       </div>
+      <div id="campo-codigo" class="hidden">
+        <label for="codigo" class="block text-xs font-medium text-muted uppercase tracking-wide mb-1">Código de verificación</label>
+        <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 dígitos de su app"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-accent">
+        <p class="mt-1 text-xs text-muted">Abra su app de autenticación. Si perdió el celular, use un código de recuperación (XXXX-XXXX).</p>
+      </div>
       <p id="error" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
       <button class="w-full rounded-lg bg-primary text-white text-sm font-medium py-2.5 hover:bg-slate-800 transition">Ingresar</button>
     </form>

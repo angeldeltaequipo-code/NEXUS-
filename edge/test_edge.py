@@ -86,3 +86,13 @@ class TestTelemetria(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_api_insegura():
+    from edge_daemon import api_insegura
+    assert api_insegura("http://nexus.ejemplo.cl")
+    assert api_insegura("http://200.1.2.3:3000")
+    assert not api_insegura("https://nexus.ejemplo.cl")
+    assert not api_insegura("http://nexus-server:3000")
+    assert not api_insegura("http://192.168.1.20:3000")
+    assert not api_insegura("http://localhost:3000")

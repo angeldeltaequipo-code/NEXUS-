@@ -395,8 +395,13 @@ async function cargarUsuarios() {
       <td class="td">${u.rol === 'admin' ? '<span class="badge-precaucion">ADMIN</span>' : '<span class="badge-gris">OPERADOR</span>'}</td>
       <td class="td text-sm">${u.comuna ? esc(u.comuna) : '<span class="text-muted">Nacional</span>'}</td>
       <td class="td">${u.activo ? '<span class="badge-ok">ACTIVO</span>' : '<span class="badge-gris">INACTIVO</span>'}</td>
-      <td class="td text-muted text-xs">${fechaHora(u.creado)}</td>
-      <td class="td text-right">${u.id !== yo.id ? `<button class="btn-mini" data-toggle-user="${u.id}" data-activo="${u.activo}">${u.activo ? 'Desactivar' : 'Activar'}</button>` : '<span class="text-xs text-muted">(usted)</span>'}</td>
+      <td class="td"><div class="flex flex-wrap gap-1">${u.dosFactores ? '<span class="badge-ok">2 PASOS</span>' : `<span class="${u.rol === 'admin' ? 'badge-alerta' : 'badge-gris'}">SIN 2 PASOS</span>`}${u.bloqueado ? '<span class="badge-alerta">BLOQUEADO</span>' : ''}</div></td>
+      <td class="td text-muted text-xs">${u.ultimo_login ? fechaHora(u.ultimo_login) : '—'}</td>
+      <td class="td text-right whitespace-nowrap">${u.id !== yo.id ? `
+        ${u.bloqueado ? `<button class="btn-mini" data-usr-accion="desbloquear" data-id="${u.id}">Desbloquear</button>` : ''}
+        ${u.dosFactores ? `<button class="btn-mini" data-usr-accion="reiniciar2fa" data-id="${u.id}" data-nombre="${esc(u.usuario)}">Reiniciar 2 pasos</button>` : ''}
+        <button class="btn-mini" data-usr-accion="cerrarSesiones" data-id="${u.id}">Cerrar sesiones</button>
+        <button class="btn-mini" data-toggle-user="${u.id}" data-activo="${u.activo}">${u.activo ? 'Desactivar' : 'Activar'}</button>` : '<span class="text-xs text-muted">(usted)</span>'}</td>
     </tr>`).join('');
 }
 $('form-usuario').addEventListener('submit', async (ev) => {
@@ -410,6 +415,131 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-toggle-user]');
   if (!t) return;
   try { await api(`/api/usuarios/${t.dataset.toggleUser}`, { method: 'PATCH', body: { activo: t.dataset.activo !== 'true' } }); cargarUsuarios(); }
+  catch (e) { toast(e.message, 'error'); }
+});
+
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-usr-accion]');
+  if (!b) return;
+  const accion = b.dataset.usrAccion;
+  if (accion === 'reiniciar2fa' && !confirmarAccion(`¿Reiniciar la verificación en dos pasos de ${b.dataset.nombre}? Deberá configurarla de nuevo.`)) return;
+  try {
+    await api(`/api/usuarios/${b.dataset.id}`, { method: 'PATCH', body: { [accion]: true } });
+    toast({ desbloquear: 'Cuenta desbloqueada', reiniciar2fa: 'Verificación en dos pasos reiniciada', cerrarSesiones: 'Sesiones cerradas' }[accion]);
+    cargarUsuarios();
+  } catch (e) { toast(e.message, 'error'); }
+});
+// Confirmación sin diálogos bloqueantes del navegador: segundo clic en 4 s
+function confirmarAccion(texto) {
+  const ahora = Date.now();
+  if (confirmarAccion.ultimo === texto && ahora - confirmarAccion.t < 4000) { confirmarAccion.ultimo = null; return true; }
+  confirmarAccion.ultimo = texto; confirmarAccion.t = ahora;
+  toast(`${texto} Pulse de nuevo para confirmar.`);
+  return false;
+}
+
+// ---------------------------------------------------- SEGURIDAD DE LA CUENTA
+function equipo(agente = '') {
+  const nav = /Edg\//.test(agente) ? 'Edge' : /Chrome\//.test(agente) ? 'Chrome' : /Firefox\//.test(agente) ? 'Firefox' : /Safari\//.test(agente) ? 'Safari' : 'Navegador';
+  const so = /Android/.test(agente) ? 'Android' : /iPhone|iPad/.test(agente) ? 'iOS' : /Windows/.test(agente) ? 'Windows' : /Mac OS/.test(agente) ? 'macOS' : /Linux/.test(agente) ? 'Linux' : '';
+  return agente ? `${nav}${so ? ' · ' + so : ''}` : 'Desconocido';
+}
+
+let modalObligatorio = false;
+async function abrirSeguridad({ obligatorio = false } = {}) {
+  modalObligatorio = obligatorio;
+  const s = await api('/api/yo/seguridad');
+  const dosPasos = s.dosFactores
+    ? `<div class="flex items-start justify-between gap-4">
+         <div><p class="font-medium text-emerald-700">✓ Activa</p>
+         <p class="text-xs text-muted mt-1">Quedan ${s.codigosRestantes} códigos de recuperación.${s.codigosRestantes < 3 ? ' <b class="text-red-700">Pocos: reinicie la verificación para obtener nuevos.</b>' : ''}</p></div>
+         ${s.dosFactoresObligatorio ? '<span class="badge-gris">OBLIGATORIA</span>' : '<button id="seg-desactivar" class="btn-mini">Desactivar</button>'}
+       </div>`
+    : `<p class="text-sm">${obligatorio ? '<b>Como administrador debe activarla antes de continuar.</b> ' : ''}Además de la contraseña, se pedirá un código de 6 dígitos de una app en su celular (Google Authenticator, Microsoft Authenticator, Authy…).</p>
+       <form id="seg-iniciar" class="mt-3 flex gap-2"><input id="seg-pass" type="password" required placeholder="Su contraseña" class="input" autocomplete="current-password"><button class="btn-primario whitespace-nowrap">Activar</button></form>
+       <div id="seg-paso2" class="hidden mt-4"></div>`;
+  const sesiones = s.sesiones.map((x) => `
+    <tr><td class="td">${esc(equipo(x.agente))}${x.actual ? ' <span class="badge-ok">ESTA</span>' : ''}</td>
+    <td class="td font-mono text-xs">${esc(x.ip || '—')}</td><td class="td text-xs text-muted">${fechaHora(x.ultimo_uso || x.creada)}</td>
+    <td class="td text-right">${x.actual ? '' : `<button class="btn-mini" data-cerrar-sesion="${x.id}">Cerrar</button>`}</td></tr>`).join('');
+  abrirModal(obligatorio ? 'Active la verificación en dos pasos' : 'Seguridad de la cuenta', `
+    <div class="space-y-6 max-w-xl">
+      <section><h4 class="kpi-label mb-2">Verificación en dos pasos</h4>${dosPasos}</section>
+      ${obligatorio ? '' : `<section>
+        <div class="flex items-center justify-between mb-2"><h4 class="kpi-label">Sesiones abiertas</h4>
+        ${s.sesiones.length > 1 ? '<button id="seg-cerrar-otras" class="btn-mini">Cerrar las demás</button>' : ''}</div>
+        <table class="w-full text-sm"><tbody class="divide-y divide-slate-100">${sesiones}</tbody></table>
+        <p class="text-xs text-muted mt-2">Las sesiones se cierran solas tras ${s.inactividadMin} min sin uso.
+        Último ingreso: ${s.ultimoLogin ? fechaHora(s.ultimoLogin) : '—'}${s.ultimoIp ? ` desde ${esc(s.ultimoIp)}` : ''}.</p>
+      </section>`}
+      ${obligatorio ? '<button id="seg-salir" class="text-xs text-muted underline">Cerrar sesión</button>' : ''}
+    </div>`);
+  $('modal-cerrar').classList.toggle('hidden', obligatorio);
+
+  $('seg-iniciar')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await api('/api/yo/2fa/iniciar', { method: 'POST', body: { password: $('seg-pass').value } });
+      $('seg-iniciar').classList.add('hidden');
+      const paso2 = $('seg-paso2');
+      paso2.classList.remove('hidden');
+      paso2.innerHTML = `
+        <div class="flex flex-col sm:flex-row gap-4 items-start">
+          <img src="${r.qr}" alt="Código QR" class="w-44 h-44 border border-slate-200 rounded-lg p-1 bg-white">
+          <div class="text-sm space-y-2">
+            <p>1. Escanee el código con su app de autenticación.</p>
+            <p class="text-xs text-muted">¿No puede escanear? Ingrese esta clave:<br><code class="font-mono text-xs break-all select-all">${esc(r.secreto.replace(/(.{4})/g, '$1 ').trim())}</code></p>
+            <p>2. Escriba el código de 6 dígitos que muestra:</p>
+            <form id="seg-activar" class="flex gap-2"><input id="seg-codigo" inputmode="numeric" maxlength="6" required placeholder="123456" class="input font-mono tracking-widest" autocomplete="one-time-code"><button class="btn-primario">Confirmar</button></form>
+          </div>
+        </div>`;
+      $('seg-codigo').focus();
+      $('seg-activar').addEventListener('submit', async (e2) => {
+        e2.preventDefault();
+        try {
+          const a = await api('/api/yo/2fa/activar', { method: 'POST', body: { codigo: $('seg-codigo').value.trim() } });
+          mostrarCodigos(a.codigosRecuperacion);
+        } catch (e) { toast(e.message, 'error'); }
+      });
+    } catch (e) { toast(e.message, 'error'); }
+  });
+  $('seg-desactivar')?.addEventListener('click', () => {
+    $('seg-desactivar').outerHTML = `<form id="seg-off" class="space-y-2 w-56"><input id="off-pass" type="password" required placeholder="Contraseña" class="input">
+      <input id="off-cod" required placeholder="Código" class="input font-mono"><button class="btn-mini w-full">Confirmar desactivación</button></form>`;
+    $('seg-off').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try { await api('/api/yo/2fa/desactivar', { method: 'POST', body: { password: $('off-pass').value, codigo: $('off-cod').value } }); toast('Verificación en dos pasos desactivada'); abrirSeguridad(); }
+      catch (e) { toast(e.message, 'error'); }
+    });
+  });
+  $('seg-cerrar-otras')?.addEventListener('click', async () => {
+    try { const r = await api('/api/yo/sesiones/cerrar-otras', { method: 'POST' }); toast(`${r.cerradas} sesión(es) cerrada(s)`); abrirSeguridad(); }
+    catch (e) { toast(e.message, 'error'); }
+  });
+  $('seg-salir')?.addEventListener('click', () => $('btn-salir').click());
+}
+
+function mostrarCodigos(codigos) {
+  const texto = `NEXUS-LPR · Códigos de recuperación de ${yo.usuario}\nCada código sirve UNA vez si pierde el celular.\n\n${codigos.join('\n')}\n`;
+  $('modal-titulo').textContent = 'Guarde sus códigos de recuperación';
+  $('modal-cuerpo').innerHTML = `
+    <div class="max-w-md space-y-4">
+      <p class="text-sm">La verificación en dos pasos quedó <b class="text-emerald-700">activa</b>. Si pierde el celular, podrá entrar con uno de estos códigos (cada uno sirve una vez). <b>No se volverán a mostrar.</b></p>
+      <div class="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 border border-slate-200 p-4 font-mono text-sm text-center">${codigos.map((c) => `<span>${esc(c)}</span>`).join('')}</div>
+      <div class="flex gap-2"><button id="cod-descargar" class="btn-mini">Descargar .txt</button><button id="cod-listo" class="btn-primario flex-1">Ya los guardé</button></div>
+    </div>`;
+  $('cod-descargar').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([texto], { type: 'text/plain' }));
+    a.download = `nexus-lpr-recuperacion-${yo.usuario}.txt`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('cod-listo').addEventListener('click', () => { if (modalObligatorio) location.reload(); else abrirSeguridad(); });
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-cerrar-sesion]');
+  if (!b) return;
+  try { await api(`/api/yo/sesiones/${b.dataset.cerrarSesion}`, { method: 'DELETE' }); toast('Sesión cerrada'); abrirSeguridad(); }
   catch (e) { toast(e.message, 'error'); }
 });
 
@@ -459,6 +589,18 @@ async function cargarAuditoria() {
     </tr>`).join('');
 }
 
+$('btn-verificar-auditoria').addEventListener('click', async () => {
+  const caja = $('auditoria-integridad');
+  try {
+    const r = await api('/api/auditoria/verificar');
+    caja.className = `mx-5 mt-4 rounded-lg border px-4 py-3 text-sm ${r.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-300 bg-red-50 text-red-900'}`;
+    caja.innerHTML = r.ok
+      ? `✓ <b>Bitácora íntegra.</b> ${r.registros} registros firmados verificados; ninguno fue alterado ni borrado.`
+      : `⚠ <b>Bitácora alterada</b> en el registro #${esc(r.rotoEn)}: ${esc(r.razon)}. Conserve una copia del equipo y revise los accesos al servidor.`;
+    cargarAuditoria();
+  } catch (e) { toast(e.message, 'error'); }
+});
+
 // --------------------------------------------------------------- general
 function cambiarTab(tab) {
   tabActual = tab;
@@ -476,8 +618,9 @@ function cambiarTab(tab) {
 $('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tab]'); if (b) cambiarTab(b.dataset.tab); });
 
 $('banner-cerrar').addEventListener('click', () => $('banner').classList.add('hidden'));
-$('modal-cerrar').addEventListener('click', cerrarModal);
-$('modal').addEventListener('click', (ev) => { if (ev.target.id === 'modal') cerrarModal(); });
+$('modal-cerrar').addEventListener('click', () => { if (!modalObligatorio) cerrarModal(); });
+$('modal').addEventListener('click', (ev) => { if (ev.target.id === 'modal' && !modalObligatorio) cerrarModal(); });
+$('btn-seguridad').addEventListener('click', () => abrirSeguridad().catch((e) => toast(e.message, 'error')));
 $('btn-sonido').addEventListener('click', () => {
   sonidoActivo = !sonidoActivo;
   localStorage.setItem('nexus_sonido', sonidoActivo ? 'on' : 'off');
@@ -491,7 +634,8 @@ $('btn-password').addEventListener('click', () => {
   abrirModal('Cambiar contraseña', `
     <form id="form-pass" class="space-y-3 max-w-sm">
       <input id="p-actual" type="password" required placeholder="Contraseña actual" class="input" autocomplete="current-password">
-      <input id="p-nueva" type="password" required minlength="10" placeholder="Nueva contraseña (mín. 10)" class="input" autocomplete="new-password">
+      <input id="p-nueva" type="password" required minlength="12" placeholder="Nueva contraseña (mín. 12)" class="input" autocomplete="new-password">
+      <p class="text-xs text-muted">Use una frase de 16+ caracteres, o 12+ combinando mayúsculas, minúsculas, números y símbolos. Se cerrará la sesión en sus otros equipos.</p>
       <button class="btn-primario w-full">Guardar</button>
     </form>`);
   $('form-pass').addEventListener('submit', async (ev) => {
@@ -506,6 +650,7 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
 (async function iniciar() {
   try { yo = await api('/api/yo'); } catch { return; }
   $('btn-usuario').innerHTML = `${esc(yo.usuario)}<span class="hidden sm:inline"> · ${yo.rol === 'admin' ? 'Admin' : 'Operador'}</span> ▾`;
+  if (yo.falta2fa) { abrirSeguridad({ obligatorio: true }).catch((e) => toast(e.message, 'error')); return; }
   if (yo.rol !== 'admin') document.querySelectorAll('.solo-admin').forEach((el) => el.classList.add('hidden'));
   if (yo.rol !== 'admin' || yo.comuna) document.querySelectorAll('.solo-nacional').forEach((el) => el.classList.add('hidden'));
   actualizarBotonSonido();

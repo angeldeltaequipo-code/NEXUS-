@@ -105,8 +105,8 @@ test('historial filtra por patente y queda auditado', async () => {
 });
 
 test('operador no puede administrar cámaras ni usuarios', async () => {
-  assert.equal((await req('POST', '/api/usuarios', { headers: { Cookie: cookie }, body: { usuario: 'guardia', password: 'clave-guardia-123', rol: 'operador' } })).status, 201);
-  const l = await req('POST', '/api/login', { body: { usuario: 'guardia', password: 'clave-guardia-123' } });
+  assert.equal((await req('POST', '/api/usuarios', { headers: { Cookie: cookie }, body: { usuario: 'guardia', password: 'Turno-noche-2026', rol: 'operador' } })).status, 201);
+  const l = await req('POST', '/api/login', { body: { usuario: 'guardia', password: 'Turno-noche-2026' } });
   const c2 = l.headers.get('set-cookie').split(';')[0];
   assert.equal((await req('POST', '/api/camaras', { headers: { Cookie: c2 }, body: { id: 'CAM-X' } })).status, 403);
   assert.equal((await req('GET', '/api/usuarios', { headers: { Cookie: c2 } })).status, 403);

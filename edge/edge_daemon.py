@@ -28,6 +28,7 @@ import string
 import sys
 import threading
 import time
+import ipaddress
 import unicodedata
 import urllib.error
 import urllib.request
@@ -565,7 +566,25 @@ def hilos_fondo(cliente: Cliente, cfg: dict, parar: threading.Event):
     threading.Thread(target=latido, daemon=True).start()
 
 
+def api_insegura(url: str) -> bool:
+    """True si la clave de la cámara viajaría sin cifrar por internet (http:// a un servidor público)."""
+    from urllib.parse import urlparse
+    u = urlparse(url)
+    if u.scheme == "https":
+        return False
+    host = u.hostname or ""
+    if host == "localhost" or "." not in host:  # localhost o nombre de servicio Docker en la red local
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        return not (ip.is_private or ip.is_loopback)
+    except ValueError:
+        return True  # dominio público por http
+
+
 def modo_rtsp(cfg: dict, parar: threading.Event):
+    if api_insegura(cfg["api"]) and os.environ.get("ALLOW_INSECURE_HTTP") != "true":
+        raise SystemExit(f"NEXUS_API={cfg['api']} usa http:// hacia internet: la clave viajaría sin cifrar. Use https://")
     if not cfg["rtsp"]:
         raise SystemExit("Falta RTSP_URL en edge/.env")
     if not cfg["api_key"]:

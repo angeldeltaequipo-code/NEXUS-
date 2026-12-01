@@ -6,6 +6,7 @@
 const { leerConfig } = require('../lib/config');
 const { abrir } = require('../lib/db');
 const { crearAuth } = require('../lib/auth');
+const seg = require('../lib/seguridad');
 
 const [id, nombre, ubicacion] = process.argv.slice(2);
 if (!id) {
@@ -15,10 +16,10 @@ if (!id) {
 const cfg = leerConfig();
 const db = abrir(cfg.dbPath);
 const auth = crearAuth(db, cfg);
+const bitacora = seg.crearBitacora(db, seg.derivar(seg.claveMaestra(cfg), 'auditoria'));
 try {
   const key = auth.crearCamara(id.toUpperCase(), nombre, ubicacion);
-  db.prepare('INSERT INTO auditoria (usuario, accion, detalle) VALUES (?, ?, ?)')
-    .run('consola', 'CAMARA_CREAR', JSON.stringify({ id, nombre, ubicacion }));
+  bitacora.registrar({ usuario: 'consola', accion: 'CAMARA_CREAR', detalle: { id, nombre, ubicacion } });
   console.log(`Cámara ${id.toUpperCase()} registrada.`);
   console.log(`API key (guárdela en el .env del nodo edge, no se vuelve a mostrar):\n\n  ${key}\n`);
 } catch (e) {

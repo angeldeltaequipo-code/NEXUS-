@@ -26,6 +26,15 @@ services:
         value: "NEXUS-LPR"
       - key: ADMIN_PASSWORD      # se genera sola; véala en Render → Environment, y cámbiela al entrar
         generateValue: true
+      # Clave maestra: cifra fotos, respaldos y secretos 2FA, y firma la bitácora.
+      # Vive en las variables secretas de Render, separada del disco de datos.
+      # ¡Cópiela a un lugar seguro! Sin ella no se pueden leer los respaldos.
+      - key: NEXUS_MASTER_KEY
+        generateValue: true
+      - key: REQUIRE_2FA_ADMIN
+        value: "true"
+      - key: SESSION_IDLE_MIN
+        value: "30"
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
