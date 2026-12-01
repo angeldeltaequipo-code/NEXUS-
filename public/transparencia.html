@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portal de transparencia · NEXUS-LPR</title>
+<link rel="stylesheet" href="/tailwind.css">
+</head>
+<body class="bg-slate-50 text-primary antialiased min-h-screen">
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex items-center gap-3">
+      <div class="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
+        <svg class="h-6 w-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </div>
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">Portal de transparencia</h1>
+        <p id="org" class="text-sm text-muted">Sistema de lectura de patentes</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <p class="text-base leading-relaxed max-w-3xl">Esta página informa a la comunidad cómo se usa el sistema de lectura automática de patentes: cuántas cámaras hay, cuánto tiempo se guardan los datos y cuántas búsquedas hacen los operadores. No muestra patentes ni datos de ninguna persona.</p>
+
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="kpi"><p class="kpi-label">Cámaras activas</p><p id="t-camaras" class="kpi-valor">—</p></div>
+      <div class="kpi"><p class="kpi-label">Comunas</p><p id="t-comunas" class="kpi-valor">—</p></div>
+      <div class="kpi"><p class="kpi-label">Búsquedas (30 días)</p><p id="t-busquedas" class="kpi-valor text-accent">—</p></div>
+      <div class="kpi"><p class="kpi-label">Alertas (30 días)</p><p id="t-alertas" class="kpi-valor text-red-600">—</p></div>
+    </section>
+
+    <section class="grid md:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h2 class="text-sm font-semibold mb-4">Política de datos</h2>
+        <dl id="t-politica" class="text-sm divide-y divide-slate-100"></dl>
+      </div>
+      <div class="card p-6">
+        <h2 class="text-sm font-semibold mb-4">Lo que este sistema NO hace</h2>
+        <ul id="t-no" class="space-y-2 text-sm"></ul>
+        <h2 class="text-sm font-semibold mt-6 mb-2">Uso en los últimos 30 días</h2>
+        <dl class="text-sm divide-y divide-slate-100">
+          <div class="flex justify-between py-2"><dt class="text-muted">Lecturas de patentes</dt><dd id="t-lecturas" class="font-medium">—</dd></div>
+          <div class="flex justify-between py-2"><dt class="text-muted">Encargos vigentes (vehículos buscados)</dt><dd id="t-encargos" class="font-medium">—</dd></div>
+          <div class="flex justify-between py-2"><dt class="text-muted">Personas con acceso al sistema</dt><dd id="t-usuarios" class="font-medium">—</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="card p-6">
+      <h2 class="text-sm font-semibold mb-1">Búsquedas realizadas por mes</h2>
+      <p class="text-xs text-muted mb-4">Cada búsqueda exige un motivo (N° de causa, parte o denuncia) y queda registrada con el usuario y la hora.</p>
+      <div id="t-meses" class="flex items-end gap-2 h-40"></div>
+    </section>
+
+    <p id="t-actualizado" class="text-xs text-muted text-center"></p>
+  </main>
+  <script src="/transparencia.js"></script>
+</body>
+</html>

@@ -58,11 +58,27 @@ function badgeEstado(e) {
 }
 const badgeNivel = (n) => (n === 'CRITICA' ? '<span class="badge-alerta">CRÍTICA</span>' : '<span class="badge-precaucion">PRECAUCIÓN</span>');
 
+const COLORES = ['blanco', 'gris', 'negro', 'rojo', 'azul', 'verde', 'amarillo', 'naranjo', 'cafe', 'morado'];
+const NOMBRE_COLOR = { cafe: 'café' };
+const puntoColor = (c) => (COLORES.includes(c) ? `<span class="punto-color c-${c}" title="Color: ${NOMBRE_COLOR[c] || c}"></span>` : '');
+
+/** Motivo de la búsqueda (obligatorio, queda en auditoría). null si falta. */
+let exigirMotivo = true;
+window.NexusMotivo = () => {
+  const m = $('motivo').value.trim();
+  if (exigirMotivo && m.length < 4) {
+    toast('Indique el motivo de la búsqueda (N° de causa, parte o denuncia)', 'error');
+    $('motivo').focus();
+    return null;
+  }
+  return m;
+};
+
 function filaEvento(e, conUbicacion = true) {
   const foto = e.foto ? ` <button class="btn-mini ml-1" data-foto="${e.id}" data-patente="${esc(e.patente)}" title="Ver foto de evidencia">📷</button>` : '';
   return `<tr class="${e.nivel ? 'bg-red-50/50' : ''} hover:bg-slate-50">
     <td class="td font-mono text-xs text-muted whitespace-nowrap">${fechaHora(e.timestamp)}</td>
-    <td class="td font-mono font-bold whitespace-nowrap">${esc(e.patente)}</td>
+    <td class="td font-mono font-bold whitespace-nowrap">${puntoColor(e.color)}${esc(e.patente)}</td>
     <td class="td">${badgeEstado(e)}${foto}</td>
     ${conUbicacion ? `<td class="td text-muted whitespace-nowrap">${esc(e.pasaje)}</td>` : ''}
     <td class="td"><span class="chip-cam" title="${esc(e.pasaje)}">${esc(e.camara)}</span></td>
@@ -180,10 +196,12 @@ function paramsHistorial() {
   if ($('h-hasta').value) p.set('hasta', $('h-hasta').value);
   if ($('h-camara').value) p.set('camara', $('h-camara').value);
   if ($('h-alertas').checked) p.set('solo_alertas', '1');
+  p.set('motivo', $('motivo').value.trim());
   return p;
 }
 $('form-historial').addEventListener('submit', async (ev) => {
   ev.preventDefault();
+  if (window.NexusMotivo() === null) return;
   try {
     const filas = await api(`/api/historial?${paramsHistorial()}`);
     $('tabla-historial').innerHTML = filas.map((e) => filaEvento(e, true)).join('');
@@ -203,7 +221,114 @@ $('btn-suprimir').addEventListener('click', async () => {
     $('tabla-historial').innerHTML = '';
   } catch (e) { toast(e.message, 'error'); }
 });
-$('btn-csv').addEventListener('click', () => { location.href = `/api/historial.csv?${paramsHistorial()}`; });
+$('btn-csv').addEventListener('click', () => { if (window.NexusMotivo() !== null) location.href = `/api/historial.csv?${paramsHistorial()}`; });
+
+// ----------------------------------------------------------- INVESTIGACIÓN
+const fechaLocalISO = (v) => (v ? new Date(v).toISOString() : '');
+const hora = (iso) => new Date(iso).toLocaleString('es-CL', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+
+$('form-busqueda').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const motivo = window.NexusMotivo();
+  if (motivo === null) return;
+  const p = new URLSearchParams({ motivo });
+  if ($('b-patente').value.trim()) p.set('patente', $('b-patente').value.trim());
+  if ($('b-color').value) p.set('color', $('b-color').value);
+  if ($('b-comuna').value.trim()) p.set('comuna', $('b-comuna').value.trim());
+  if ($('b-camara').value) p.set('camara', $('b-camara').value);
+  if ($('b-desde').value) p.set('desde', fechaLocalISO($('b-desde').value));
+  if ($('b-hasta').value) p.set('hasta', fechaLocalISO($('b-hasta').value));
+  if ($('b-alertas').checked) p.set('solo_alertas', '1');
+  try {
+    const r = await api(`/api/busqueda?${p}`);
+    $('res-busqueda').classList.remove('hidden');
+    $('res-busqueda-n').textContent = `${r.resultados.length} lecturas · ${r.patentes} patentes distintas${r.limite ? ' · se muestran las 1.000 más recientes' : ''}`;
+    $('tabla-busqueda').innerHTML = r.resultados.map((e) => `
+      <tr class="${e.nivel ? 'bg-red-50/50' : ''} hover:bg-slate-50">
+        <td class="td font-mono text-xs text-muted whitespace-nowrap">${fechaHora(e.timestamp)}</td>
+        <td class="td font-mono font-bold whitespace-nowrap"><button class="hover:underline" data-rastrear-inv="${esc(e.patente)}" title="Rastrear en el mapa">${esc(e.patente)}</button></td>
+        <td class="td whitespace-nowrap">${e.color ? `${puntoColor(e.color)}${esc(NOMBRE_COLOR[e.color] || e.color)}` : '<span class="text-muted">—</span>'}</td>
+        <td class="td">${badgeEstado(e)}${e.foto ? ` <button class="btn-mini ml-1" data-foto="${e.id}" data-patente="${esc(e.patente)}">📷</button>` : ''}</td>
+        <td class="td text-muted whitespace-nowrap">${esc(e.comuna || e.pasaje)}</td>
+        <td class="td"><span class="chip-cam">${esc(e.camara)}</span></td>
+        <td class="td text-right font-mono text-xs">${esc(e.confianza)}</td>
+      </tr>`).join('') || '<tr><td colspan="7" class="td text-center text-muted py-8">Sin resultados</td></tr>';
+  } catch (e) { toast(e.message, 'error'); }
+});
+
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-rastrear-inv]');
+  if (!b) return;
+  cambiarTab('mapa');
+  $('ruta-patente').value = b.dataset.rastrearInv;
+  window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(b.dataset.rastrearInv));
+});
+
+let camarasCache = [];
+function filaLugar() {
+  const n = $('lugares').children.length + 1;
+  const div = document.createElement('div');
+  div.className = 'grid grid-cols-12 gap-2 items-end lugar';
+  const ahora = new Date(), antes = new Date(Date.now() - 2 * 3600e3);
+  const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+  div.innerHTML = `
+    <span class="col-span-12 text-xs font-semibold text-muted">Lugar ${n}</span>
+    <select class="input col-span-12 sm:col-span-4 l-donde">
+      <optgroup label="Comuna">${[...new Set(camarasCache.map((c) => c.comuna).filter(Boolean))].sort().map((c) => `<option value="comuna:${esc(c)}">${esc(c)}</option>`).join('')}</optgroup>
+      <optgroup label="Cámara">${camarasCache.map((c) => `<option value="camara:${esc(c.id)}">${esc(c.id)}</option>`).join('')}</optgroup>
+    </select>
+    <input type="datetime-local" class="input col-span-6 sm:col-span-4 l-desde" value="${local(antes)}">
+    <input type="datetime-local" class="input col-span-6 sm:col-span-4 l-hasta" value="${local(ahora)}">`;
+  $('lugares').appendChild(div);
+  div.querySelector('.l-donde').selectedIndex = Math.min(n - 1, div.querySelector('.l-donde').options.length - 1);
+}
+$('btn-lugar').addEventListener('click', () => { if ($('lugares').children.length < 6) filaLugar(); });
+
+$('form-lugares').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const motivo = window.NexusMotivo();
+  if (motivo === null) return;
+  const lugares = [...$('lugares').querySelectorAll('.lugar')].map((d) => {
+    const [tipo, valor] = d.querySelector('.l-donde').value.split(/:(.*)/s);
+    return { [tipo]: valor, desde: fechaLocalISO(d.querySelector('.l-desde').value), hasta: fechaLocalISO(d.querySelector('.l-hasta').value) };
+  });
+  try {
+    const r = await api('/api/busqueda/lugares', { method: 'POST', body: { lugares, motivo } });
+    $('res-lugares').innerHTML = r.resultado.length ? `
+      <p class="text-sm font-semibold mt-2">${r.resultado.length} vehículo(s) estuvieron en todos los lugares</p>
+      <ul class="divide-y divide-slate-100">${r.resultado.map((v) => `
+        <li class="py-2"><button class="font-mono font-bold hover:underline" data-rastrear-inv="${esc(v.patente)}">${esc(v.patente)}</button>
+          <p class="text-xs text-muted">${v.avistamientos.map((a) => `L${a.lugar}: ${esc(a.comuna || '')} ${esc(a.camara)} ${hora(a.timestamp)}`).join(' · ')}</p></li>`).join('')}
+      </ul>` : '<p class="text-sm text-muted mt-2">Ningún vehículo coincide en todos los lugares.</p>';
+  } catch (e) { toast(e.message, 'error'); }
+});
+
+$('form-convoy').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const motivo = window.NexusMotivo();
+  if (motivo === null) return;
+  const p = new URLSearchParams({ patente: $('cv-patente').value.trim(), ventana: $('cv-ventana').value, minimo: $('cv-minimo').value, motivo });
+  try {
+    const r = await api(`/api/busqueda/convoy?${p}`);
+    $('res-convoy').innerHTML = !r.lecturasObjetivo ? `<p class="text-sm text-muted mt-2">${esc(r.patente)} no tiene lecturas en los últimos 7 días.</p>`
+      : r.resultado.length ? `
+      <p class="text-sm font-semibold mt-2">${r.resultado.length} vehículo(s) viajan con ${esc(r.patente)} <span class="font-normal text-muted">(${r.lecturasObjetivo} lecturas analizadas)</span></p>
+      <ul class="divide-y divide-slate-100">${r.resultado.map((v) => `
+        <li class="py-2"><div class="flex items-center justify-between gap-2">
+          <button class="font-mono font-bold hover:underline" data-rastrear-inv="${esc(v.patente)}">${puntoColor(v.color)}${esc(v.patente)}</button>
+          <span class="badge-precaucion">${v.coincidencias} cámaras</span></div>
+          <p class="text-xs text-muted mt-0.5">${v.avistamientos.map((a) => `${esc(a.comuna || a.camara)} (${a.diferenciaSeg >= 0 ? '+' : ''}${a.diferenciaSeg} s)`).join(' · ')}</p></li>`).join('')}
+      </ul>` : `<p class="text-sm text-muted mt-2">Sin acompañantes frecuentes (${r.lecturasObjetivo} lecturas analizadas).</p>`;
+  } catch (e) { toast(e.message, 'error'); }
+});
+
+async function cargarInvestigacion() {
+  camarasCache = await api('/api/camaras');
+  const sel = $('b-camara'), actual = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + camarasCache.map((c) => `<option value="${esc(c.id)}">${esc(c.id)}</option>`).join('');
+  sel.value = actual;
+  if (!$('lugares').children.length) { filaLugar(); filaLugar(); }
+}
 
 // --------------------------------------------------------------- CÁMARAS
 const ETIQ_CON = { fibra: 'Fibra', '4g': '4G', starlink: 'Starlink', radio: 'Radio' };
@@ -337,6 +462,8 @@ async function cargarAuditoria() {
 // --------------------------------------------------------------- general
 function cambiarTab(tab) {
   tabActual = tab;
+  $('barra-motivo').classList.toggle('hidden', !['mapa', 'historial', 'investigacion'].includes(tab));
+  if (tab === 'investigacion') cargarInvestigacion().catch((e) => toast(e.message, 'error'));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('tab-activa', b.dataset.tab === tab));
   if (tab === 'camaras') cargarCamaras().catch((e) => toast(e.message, 'error'));
@@ -387,6 +514,8 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
     const c = await api('/api/config');
     const opciones = '<option value="">—</option>' + c.regiones.map((r) => `<option>${esc(r)}</option>`).join('');
     $('c-region').innerHTML = opciones; $('n-region').innerHTML = opciones;
+    exigirMotivo = c.exigirMotivo;
+    $('b-color').innerHTML = '<option value="">Cualquiera</option>' + c.colores.map((x) => `<option value="${x}">${NOMBRE_COLOR[x] || x}</option>`).join('');
     if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
     $('subtitulo').textContent = `Centro de Comando · ${c.nodo}${yo.comuna ? ` · ${yo.comuna}` : ''}`;
     $('pie').textContent = `${c.nodo} · NEXUS-LPR v${c.version}${yo.comuna ? ` · Alcance: ${yo.comuna}` : ''} · Retención: ${c.retencionDias} días (alertas ${c.retencionAlertasDias}) · Telegram: ${c.telegram ? 'activo' : 'no configurado'}`;

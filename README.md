@@ -12,6 +12,14 @@ Piloto: Linares, Región del Maule.
 - Usuarios, historial, exportación CSV, auditoría y retención automática (**Ley 21.719**).
 - Funciona sin internet; cola offline; respaldo diario.
 
+**Investigación (v2.1, inspirado en Flock)** — ver [docs/INVESTIGACION.md](docs/INVESTIGACION.md)
+- **Búsqueda por patente parcial** (`RJ*83`) y por **color del vehículo**, detectado automáticamente.
+- **Vehículos en varios lugares**: qué patentes pasaron por todos los sitios de hechos en serie.
+- **Convoy**: qué autos viajan junto al vehículo buscado.
+- **Motivo obligatorio** (N° de causa, parte o denuncia) en cada búsqueda, registrado en la auditoría.
+- **Portal público de transparencia** con cifras de uso y la política de datos.
+- **Mapa realista** (calles, satélite, edificios 3D) con internet; contorno de Chile sin internet.
+
 **Red nacional (v2, se activa cuando se necesita)** — ver [docs/RED_NACIONAL.md](docs/RED_NACIONAL.md)
 - **Mapa de Chile** con todas las cámaras, su estado, enlace y energía (sin servicios externos).
 - **Rastreo de patentes**: recorrido entre comunas con distancias y velocidades.
@@ -58,6 +66,7 @@ NEXUS_API_KEY=<clave> RTSP_URL=video-pasaje.mp4 python3 edge/edge_daemon.py
 | [GUIA_INSTALACION.md](docs/GUIA_INSTALACION.md) | Instalación en terreno, cámaras, Telegram, acceso remoto, respaldos |
 | [GUIA_CAMARAS.md](docs/GUIA_CAMARAS.md) | Qué comprar, cómo instalar y configurar las cámaras |
 | [LEY_21719.md](docs/LEY_21719.md) | Checklist de cumplimiento y modelo de cartel |
+| [INVESTIGACION.md](docs/INVESTIGACION.md) | Búsqueda parcial y por color, varios lugares, convoy, motivo, transparencia |
 | [RED_NACIONAL.md](docs/RED_NACIONAL.md) | Etapas de crecimiento, federación, nodos Starlink + solar, demo nacional |
 
 ## Estructura
@@ -91,6 +100,10 @@ test/, edge/test_edge.py
 | `/api/auditoria` | GET | admin nacional | Registro de auditoría |
 | `/api/mapa` | GET | sesión | Cámaras georreferenciadas, alertas recientes, cobertura por región |
 | `/api/ruta?patente=` | GET | sesión | Recorrido de una patente con tramos y sospecha de clonación (auditado) |
+| `/api/busqueda` | GET | sesión + motivo | Patente parcial (`*`, `?`), color, comuna, cámara, fechas |
+| `/api/busqueda/lugares` | POST | sesión + motivo | Patentes presentes en todos los lugares/horarios indicados |
+| `/api/busqueda/convoy` | GET | sesión + motivo | Vehículos que acompañan a una patente |
+| `/api/transparencia` | GET | pública | Cifras agregadas y política de datos (sin datos personales) |
 | `/api/nodos` | GET / POST | admin nacional | Municipios federados a este hub |
 | `/api/federacion/eventos` | POST | clave de nodo | Un nodo reporta una alerta al hub |
 | `/api/federacion/hotlist` | GET | clave de nodo | Hotlist nacional para los nodos |
@@ -101,6 +114,6 @@ Estados: `ACCESO AUTORIZADO`, `LISTA NEGRA: <motivo>`, `POSIBLE CLONACIÓN: <det
 ## Tests
 
 ```bash
-npm test                              # API, patentes, red nacional y federación (19 tests)
+npm test                              # API, patentes, red nacional, federación e investigación (25 tests)
 python3 -m unittest edge/test_edge.py # nodo de cámara
 ```

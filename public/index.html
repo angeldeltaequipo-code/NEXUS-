@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <title>NEXUS-LPR · Centro de Comando</title>
+<link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="/tailwind.css">
 </head>
 <body class="bg-slate-50 text-primary antialiased min-h-screen">
@@ -46,6 +47,7 @@
     <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto" id="tabs">
       <button data-tab="vivo" class="tab">En vivo</button>
       <button data-tab="mapa" class="tab">Mapa y rastreo</button>
+      <button data-tab="investigacion" class="tab">Investigación</button>
       <button data-tab="historial" class="tab">Historial</button>
       <button data-tab="camaras" class="tab">Cámaras</button>
       <button data-tab="usuarios" class="tab solo-nacional">Usuarios</button>
@@ -55,6 +57,11 @@
   </header>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+    <div id="barra-motivo" class="hidden card p-4 mb-6 flex flex-wrap items-center gap-3 border-sky-200 bg-sky-50">
+      <label for="motivo" class="text-sm font-semibold text-primary">Motivo de la búsqueda</label>
+      <input id="motivo" maxlength="120" placeholder="N° de causa, parte policial o denuncia (ej. RUC 2600123456-7)" class="input flex-1 min-w-[16rem] bg-white">
+      <p class="text-xs text-muted w-full">Toda búsqueda de patentes queda registrada con este motivo, su usuario y la hora (Ley 21.719).</p>
+    </div>
 
     <!-- ============================== EN VIVO -->
     <section id="tab-vivo" class="panel space-y-6">
@@ -120,22 +127,22 @@
       <div class="grid lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 card overflow-hidden">
           <div class="card-head">
-            <div><h2 class="text-sm font-semibold">Mapa de la red</h2><p id="mapa-resumen" class="text-xs text-muted"></p></div>
-            <div class="flex gap-1.5">
+            <div><h2 class="text-sm font-semibold flex items-center gap-2">Mapa de la red <span id="mapa-modo" class="badge-gris">Cargando…</span></h2><p id="mapa-resumen" class="text-xs text-muted"></p></div>
+            <div class="flex flex-wrap gap-1.5 justify-end">
+              <button id="mapa-satelite" class="btn-mini hidden">Satélite</button>
+              <button id="mapa-3d" class="btn-mini">3D</button>
               <button id="mapa-ajustar" class="btn-mini">Ajustar a cámaras</button>
               <button id="mapa-chile" class="btn-mini">Chile completo</button>
-              <button id="mapa-mas" class="btn-mini" title="Acercar">＋</button>
-              <button id="mapa-menos" class="btn-mini" title="Alejar">－</button>
             </div>
           </div>
-          <svg id="mapa-svg" class="mapa-lienzo" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa de Chile con las cámaras de la red"></svg>
+          <div id="mapa-div" class="mapa-lienzo" role="region" aria-label="Mapa de Chile con las cámaras de la red"></div>
           <div class="px-5 py-3 border-t border-slate-200 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
             <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-600"></span>En línea</span>
             <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-red-600"></span>Sin señal</span>
-            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rotate-45 bg-slate-500"></span>Starlink</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-emerald-600 border-2 border-sky-400"></span>Starlink</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-amber-500"></span>Batería baja</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-red-500"></span>Alerta (30 min)</span>
-            <span>Rueda o pellizco: zoom · arrastre: mover</span>
+            <span>Arrastre: mover · clic derecho o Ctrl + arrastre: rotar e inclinar</span>
           </div>
         </div>
 
@@ -157,6 +164,62 @@
           <div class="card p-5"><h2 class="text-sm font-semibold mb-3">Cámara seleccionada</h2><div id="mapa-detalle"></div></div>
           <div class="card p-5"><h2 class="text-sm font-semibold mb-2">Cobertura por región</h2><div id="mapa-regiones" class="divide-y divide-slate-100"></div></div>
         </div>
+      </div>
+    </section>
+
+    <!-- ============================== INVESTIGACIÓN -->
+    <section id="tab-investigacion" class="panel hidden space-y-6">
+      <form id="form-busqueda" class="card p-5 space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-sm font-semibold">Búsqueda de vehículos</h2>
+          <span class="text-xs text-muted">Patente parcial: use * para varios caracteres y ? para uno (ej. RJ*83, ?JKT8?)</span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
+          <label class="col-span-2 md:col-span-1"><span class="kpi-label">Patente</span><input id="b-patente" class="input font-mono uppercase" placeholder="RJ*83"></label>
+          <label><span class="kpi-label">Color</span><select id="b-color" class="input"><option value="">Cualquiera</option></select></label>
+          <label><span class="kpi-label">Comuna</span><input id="b-comuna" class="input" placeholder="Todas"></label>
+          <label><span class="kpi-label">Cámara</span><select id="b-camara" class="input"><option value="">Todas</option></select></label>
+          <label><span class="kpi-label">Desde</span><input id="b-desde" type="datetime-local" class="input"></label>
+          <label><span class="kpi-label">Hasta</span><input id="b-hasta" type="datetime-local" class="input"></label>
+          <button class="btn-primario">Buscar</button>
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input id="b-alertas" type="checkbox" class="rounded"> Solo alertas</label>
+      </form>
+      <div id="res-busqueda" class="hidden card overflow-x-auto">
+        <div class="card-head"><h2 class="text-sm font-semibold">Resultados</h2><span id="res-busqueda-n" class="text-xs text-muted"></span></div>
+        <table class="w-full text-sm">
+          <thead><tr class="thead"><th class="th">Fecha / hora</th><th class="th">Patente</th><th class="th">Color</th><th class="th">Estado</th><th class="th">Comuna</th><th class="th">Cámara</th><th class="th text-right">Confianza</th></tr></thead>
+          <tbody id="tabla-busqueda" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-6">
+        <form id="form-lugares" class="card p-5 space-y-3">
+          <div>
+            <h2 class="text-sm font-semibold">Vehículos en varios lugares</h2>
+            <p class="text-xs text-muted mt-1">Qué patentes pasaron por TODOS estos lugares en esos horarios. Útil para hechos repetidos (ej. robos en serie).</p>
+          </div>
+          <div id="lugares" class="space-y-2"></div>
+          <div class="flex gap-2">
+            <button type="button" id="btn-lugar" class="btn-secundario">+ Agregar lugar</button>
+            <button class="btn-primario flex-1">Buscar coincidencias</button>
+          </div>
+          <div id="res-lugares"></div>
+        </form>
+
+        <form id="form-convoy" class="card p-5 space-y-3">
+          <div>
+            <h2 class="text-sm font-semibold">Vehículos que viajan juntos (convoy)</h2>
+            <p class="text-xs text-muted mt-1">Patentes que pasaron por las mismas cámaras pocos minutos antes o después del vehículo buscado.</p>
+          </div>
+          <div class="grid grid-cols-3 gap-3 items-end">
+            <label class="col-span-3 sm:col-span-1"><span class="kpi-label">Patente</span><input id="cv-patente" required class="input font-mono uppercase" placeholder="RJKT-83"></label>
+            <label><span class="kpi-label">Ventana</span><select id="cv-ventana" class="input"><option value="1">± 1 min</option><option value="2" selected>± 2 min</option><option value="5">± 5 min</option></select></label>
+            <label><span class="kpi-label">Mín. cámaras</span><select id="cv-minimo" class="input"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></label>
+          </div>
+          <button class="btn-primario w-full">Buscar acompañantes</button>
+          <div id="res-convoy"></div>
+        </form>
       </div>
     </section>
 
@@ -304,6 +367,7 @@
 
   <div id="toast" class="hidden fixed bottom-4 right-4 z-50 rounded-lg px-4 py-3 text-sm shadow-lg"></div>
 
+  <script src="/vendor/maplibre/maplibre-gl-csp.js"></script>
   <script src="/mapa.js"></script>
   <script src="/app.js"></script>
 </body>

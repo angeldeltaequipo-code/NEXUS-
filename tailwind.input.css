@@ -28,3 +28,25 @@
 @layer components {
   .mapa-lienzo { @apply w-full block bg-sky-100 touch-none select-none; height: 72vh; min-height: 520px; }
 }
+
+@layer components {
+  .mapa-lienzo { @apply relative; }
+  .btn-activo { @apply bg-primary text-white border-primary hover:bg-slate-800; }
+  .marca-ruta { @apply h-6 w-6 rounded-full bg-sky-600 text-white text-xs font-bold flex items-center justify-center border-2 border-white shadow-md cursor-default; }
+  .marca-ruta-alerta { @apply bg-red-600; }
+  .pulso { @apply h-4 w-4 rounded-full pointer-events-none; animation: nexus-pulso 1.6s ease-out infinite; }
+  .pulso-critico { @apply bg-red-600/40 border-2 border-red-600; }
+  .pulso-precaucion { @apply bg-amber-500/40 border-2 border-amber-500; }
+  .punto-color { @apply inline-block h-3 w-3 rounded-full border border-slate-300 align-middle mr-1.5; }
+}
+@keyframes nexus-pulso {
+  0% { transform: scale(0.6); opacity: 1; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+
+/* Colores de carrocería: fuera de @layer para que no se descarten (la clase se arma en JS) */
+.c-blanco { background-color: #ffffff; } .c-gris { background-color: #9ca3af; } .c-negro { background-color: #111827; }
+.c-rojo { background-color: #dc2626; } .c-azul { background-color: #2563eb; } .c-verde { background-color: #16a34a; }
+.c-amarillo { background-color: #facc15; } .c-naranjo { background-color: #f97316; } .c-cafe { background-color: #92400e; }
+.c-morado { background-color: #7c3aed; }
+

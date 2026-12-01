@@ -48,13 +48,20 @@ function crearApp(cfg, log = console) {
   app.set('trust proxy', cfg.trustProxy); // Cloudflare Tunnel / proxy local (IP real y HTTPS)
   app.disable('x-powered-by');
 
-  // Cabeceras de seguridad
+  // Cabeceras de seguridad. Solo se permite contactar a los servidores de mapas configurados.
+  const origenesMapa = cfg.mapaEnLinea
+    ? [...new Set([cfg.mapaEstilo, cfg.mapaSatelite].map((u) => { try { return new URL(u.replace(/\{[a-z]\}/g, '0')).origin; } catch { return null; } }).filter(Boolean))].join(' ')
+    : '';
+  const csp = [
+    "default-src 'self'", `img-src 'self' data: blob: ${origenesMapa}`.trim(), "style-src 'self'", "script-src 'self'",
+    "worker-src 'self' blob:", `connect-src 'self' ${origenesMapa}`.trim(), "frame-ancestors 'none'",
+  ].join('; ');
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+      'Content-Security-Policy': csp,
     });
     next();
   });
@@ -67,6 +74,8 @@ function crearApp(cfg, log = console) {
   });
 
   app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
+  // Motor de mapas servido desde el propio equipo (sin CDN)
+  app.use('/vendor/maplibre', express.static(path.dirname(require.resolve('maplibre-gl/dist/maplibre-gl-csp.js')), { maxAge: '7d' }));
 
   // ================================================================ público
   app.get('/api/salud', (req, res) => res.json({ ok: true, version }));
@@ -93,6 +102,40 @@ function crearApp(cfg, log = console) {
     res.json({ ok: true });
   });
 
+  /** Portal de transparencia: cifras agregadas, sin patentes ni datos personales */
+  const ACCIONES_BUSQUEDA = ['HISTORIAL_CONSULTA', 'HISTORIAL_EXPORTAR', 'RASTREO_PATENTE', 'BUSQUEDA', 'BUSQUEDA_LUGARES', 'BUSQUEDA_CONVOY', 'FOTO_VER'];
+  let cacheTransparencia = { t: 0, datos: null };
+  app.get('/api/transparencia', (req, res) => {
+    if (Date.now() - cacheTransparencia.t < 5 * 60e3 && cacheTransparencia.datos) return res.json(cacheTransparencia.datos);
+    const d30 = new Date(Date.now() - 30 * 86400e3).toISOString();
+    const lect = db.prepare('SELECT COUNT(*) total, SUM(CASE WHEN nivel IS NOT NULL THEN 1 ELSE 0 END) alertas FROM eventos WHERE timestamp >= ?').get(d30);
+    const ph = ACCIONES_BUSQUEDA.map(() => '?').join(',');
+    const busq = db.prepare(`SELECT accion, COUNT(*) n FROM auditoria WHERE ts >= ? AND accion IN (${ph}) GROUP BY accion`).all(d30, ...ACCIONES_BUSQUEDA);
+    const porMes = db.prepare(`SELECT substr(ts, 1, 7) mes, COUNT(*) n FROM auditoria WHERE accion IN (${ph}) AND ts >= ? GROUP BY 1 ORDER BY 1`)
+      .all(...ACCIONES_BUSQUEDA, new Date(Date.now() - 365 * 86400e3).toISOString());
+    const datos = {
+      organizacion: cfg.nodoNombre,
+      actualizado: new Date().toISOString(),
+      camaras: db.prepare('SELECT COUNT(*) n FROM camaras WHERE activa = 1').get().n,
+      comunas: db.prepare('SELECT COUNT(DISTINCT comuna) n FROM camaras WHERE activa = 1 AND comuna IS NOT NULL').get().n,
+      lecturas30d: lect.total || 0,
+      alertas30d: lect.alertas || 0,
+      busquedas30d: busq.reduce((s, b) => s + b.n, 0),
+      busquedasPorTipo: Object.fromEntries(busq.map((b) => [b.accion, b.n])),
+      busquedasPorMes: porMes,
+      encargosVigentes: db.prepare("SELECT COUNT(*) n FROM hotlist WHERE vence IS NULL OR vence >= date('now')").get().n,
+      usuariosActivos: db.prepare('SELECT COUNT(*) n FROM usuarios WHERE activo = 1').get().n,
+      politica: {
+        retencionLecturasDias: cfg.retentionDays, retencionAlertasDias: cfg.alertRetentionDays,
+        fotosDeTodasLasLecturas: cfg.fotosTodas, retencionFotosDias: cfg.fotosTodas ? cfg.fotosDias : null,
+        motivoObligatorio: cfg.exigirMotivo, auditoria: true,
+        noSeRecolecta: ['Reconocimiento facial', 'Video continuo', 'Audio', 'Datos de tránsito normal hacia otras instituciones'],
+      },
+    };
+    cacheTransparencia = { t: Date.now(), datos };
+    res.json(datos);
+  });
+
   // ============================================================== cámaras
   const formatoConfianza = (c) => {
     if (c == null || c === '') return 'N/D';
@@ -113,7 +156,7 @@ function crearApp(cfg, log = console) {
    * Flujo único de una lectura (local o recibida de un nodo federado):
    * cruce con hotlist → detección de clonación → registro → aviso → reenvío al hub.
    */
-  function procesarLectura({ patente, lecturaCruda, confianza, ts, cam, nodo = null, alertaNodo = null }) {
+  function procesarLectura({ patente, lecturaCruda, confianza, ts, cam, nodo = null, alertaNodo = null, color = null }) {
     const hit = db.prepare("SELECT * FROM hotlist WHERE patente = ? AND (vence IS NULL OR vence >= date('now'))").get(patente);
 
     // Clonación: misma patente en otro lugar, imposible de alcanzar en ese tiempo
@@ -144,10 +187,11 @@ function crearApp(cfg, log = console) {
 
     const info = db.prepare(`
       INSERT INTO eventos (pasaje, patente, estado, nivel, confianza, camara, timestamp, lectura_cruda,
-                           region, comuna, lat, lng, tipo_alerta, nodo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           region, comuna, lat, lng, tipo_alerta, nodo, color)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(cam.ubicacion, patente, estado, nivel, confianza, cam.id, ts, lecturaCruda || null,
-      cam.region || null, cam.comuna || null, cam.lat ?? null, cam.lng ?? null, tipo, nodo);
+      cam.region || null, cam.comuna || null, cam.lat ?? null, cam.lng ?? null, tipo, nodo,
+      geo.COLORES.includes(color) ? color : null);
 
     if (nivel) {
       notificador.alerta({ patente, motivo: tipo === 'CLONACION' ? `Posible clonación: ${motivo}` : motivo,
@@ -155,7 +199,7 @@ function crearApp(cfg, log = console) {
       // Solo alertas generadas aquí suben al hub (evita bucles). Nunca lecturas normales.
       if (!nodo && federacion.activo) {
         federacion.enviarAlerta({
-          patente, estado, nivel, tipo_alerta: tipo, confianza, timestamp: ts,
+          patente, estado, nivel, tipo_alerta: tipo, confianza, timestamp: ts, color,
           camara: { id: cam.id, nombre: cam.nombre, ubicacion: cam.ubicacion, region: cam.region, comuna: cam.comuna, lat: cam.lat, lng: cam.lng },
         });
       }
@@ -173,9 +217,12 @@ function crearApp(cfg, log = console) {
     }
     const r = procesarLectura({
       patente: a.patente, lecturaCruda: lectura.slice(0, 32), confianza: formatoConfianza(body.confianza),
-      ts: horaCaptura(body.capturado), cam: req.camara,
+      ts: horaCaptura(body.capturado), cam: req.camara, color: body.color,
     });
-    res.status(201).json({ id: r.id, patente: a.patente, estado: r.estado, alerta: r.alerta, nivel: r.nivel, tipo: r.tipo, corregida: a.corregida });
+    res.status(201).json({
+      id: r.id, patente: a.patente, estado: r.estado, alerta: r.alerta, nivel: r.nivel, tipo: r.tipo, corregida: a.corregida,
+      pedir_foto: r.alerta || cfg.fotosTodas, // el nodo sube la foto solo si se la piden
+    });
   });
 
   /** Latido de la cámara, con telemetría opcional del nodo (batería, solar, enlace Starlink…) */
@@ -216,7 +263,7 @@ function crearApp(cfg, log = console) {
     };
     const r = procesarLectura({
       patente: a.patente, confianza: formatoConfianza(b.confianza), ts: horaCaptura(b.timestamp),
-      cam, nodo: req.nodo.id, alertaNodo: { estado: b.estado, nivel: b.nivel, tipo_alerta: b.tipo_alerta },
+      cam, nodo: req.nodo.id, alertaNodo: { estado: b.estado, nivel: b.nivel, tipo_alerta: b.tipo_alerta }, color: b.color,
     });
     res.status(201).json({ id: r.id, estado: r.estado });
   });
@@ -232,7 +279,7 @@ function crearApp(cfg, log = console) {
     express.raw({ type: ['image/jpeg', 'image/jpg'], limit: '3mb' }), (req, res) => {
       const ev = db.prepare('SELECT * FROM eventos WHERE id = ?').get(Number(req.params.id));
       if (!ev || ev.camara !== req.camara.id) return res.status(404).json({ error: 'Evento no encontrado' });
-      if (!ev.nivel) return res.status(409).json({ error: 'Solo se guardan fotos de alertas (minimización de datos)' });
+      if (!ev.nivel && !cfg.fotosTodas) return res.status(409).json({ error: 'Solo se guardan fotos de alertas (minimización de datos)' });
       if (Date.now() - Date.parse(ev.timestamp) > 10 * 60e3) return res.status(409).json({ error: 'Plazo vencido' });
       if (!Buffer.isBuffer(req.body) || req.body.length < 100 || req.body[0] !== 0xff || req.body[1] !== 0xd8) {
         return res.status(400).json({ error: 'Se espera una imagen JPEG' });
@@ -251,6 +298,18 @@ function crearApp(cfg, log = console) {
     if (req.usuario.comuna) return res.status(403).json({ error: 'Requiere administrador de alcance nacional' });
     next();
   });
+  /**
+   * Motivo obligatorio en búsquedas de datos personales (como exige Flock):
+   * N° de causa, parte o denuncia. Queda en la auditoría junto a la búsqueda.
+   */
+  const conMotivo = (req, res, next) => {
+    const m = String((req.body && req.body.motivo) || req.query.motivo || '').trim().slice(0, 120);
+    if (cfg.exigirMotivo && m.length < 4) {
+      return res.status(400).json({ error: 'Indique el motivo de la búsqueda (N° de causa, parte o denuncia)' });
+    }
+    req.motivo = m || null;
+    next();
+  };
   /** Usuarios asignados a una comuna solo ven datos de su comuna */
   const alcance = (req, col = 'comuna') => (req.usuario.comuna
     ? { sql: `${col} = ?`, args: [req.usuario.comuna] } : { sql: '1=1', args: [] });
@@ -260,7 +319,7 @@ function crearApp(cfg, log = console) {
   const filaEvento = (e) => ({
     id: e.id, pasaje: e.pasaje, patente: e.patente, estado: e.estado, nivel: e.nivel,
     confianza: e.confianza, camara: e.camara, timestamp: e.timestamp, foto: Boolean(e.foto),
-    region: e.region, comuna: e.comuna, lat: e.lat, lng: e.lng, tipo_alerta: e.tipo_alerta, nodo: e.nodo,
+    region: e.region, comuna: e.comuna, lat: e.lat, lng: e.lng, tipo_alerta: e.tipo_alerta, nodo: e.nodo, color: e.color,
   });
 
   /** GET /api/eventos — Últimos 50 eventos (o desde un id) */
@@ -342,13 +401,13 @@ function crearApp(cfg, log = console) {
     return db.prepare(sql).all(...args, limite);
   }
 
-  app.get('/api/historial', sesion, (req, res) => {
+  app.get('/api/historial', sesion, conMotivo, (req, res) => {
     const filas = consultarHistorial(req.query, req);
     auditar(req, 'HISTORIAL_CONSULTA', { ...req.query, resultados: filas.length });
     res.json(filas.map(filaEvento));
   });
 
-  app.get('/api/historial.csv', sesion, (req, res) => {
+  app.get('/api/historial.csv', sesion, conMotivo, (req, res) => {
     const filas = consultarHistorial(req.query, req);
     auditar(req, 'HISTORIAL_EXPORTAR', { ...req.query, resultados: filas.length });
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -487,7 +546,7 @@ function crearApp(cfg, log = console) {
   });
 
   /** Rastreo: recorrido de una patente, con distancias, velocidades y tramos imposibles */
-  app.get('/api/ruta', sesion, (req, res) => {
+  app.get('/api/ruta', sesion, conMotivo, (req, res) => {
     const patente = normalizar(req.query.patente);
     if (!patente) return res.status(400).json({ error: 'Indique una patente' });
     const al = alcance(req);
@@ -496,7 +555,7 @@ function crearApp(cfg, log = console) {
     const puntos = db.prepare(`SELECT * FROM eventos WHERE patente = ? AND timestamp >= ? AND ${al.sql}
       ORDER BY timestamp ASC LIMIT 1000`).all(patente, desde, ...al.args).map(filaEvento);
     const hot = db.prepare('SELECT motivo, nivel, origen FROM hotlist WHERE patente = ?').get(patente) || null;
-    auditar(req, 'RASTREO_PATENTE', { patente, dias, puntos: puntos.length });
+    auditar(req, 'RASTREO_PATENTE', { patente, dias, puntos: puntos.length, motivo: req.motivo });
     const segmentos = geo.segmentosRuta(puntos);
     res.json({
       patente, hotlist: hot, puntos, segmentos,
@@ -554,6 +613,102 @@ function crearApp(cfg, log = console) {
     res.json(db.prepare('SELECT * FROM auditoria ORDER BY id DESC LIMIT ?').all(limite));
   });
 
+  // ---- investigación (inspirado en Flock): patente parcial, color, varios lugares, convoy
+  const fechaISO = (v) => { const t = Date.parse(v); return isNaN(t) ? null : new Date(t).toISOString(); };
+
+  /** Convierte "RJ*83" / "?JKT8?" en patrón LIKE sobre la patente sin guion */
+  function patronParcial(texto) {
+    const t = String(texto || '').toUpperCase().replace(/[^A-Z0-9*?]/g, '');
+    if (!t || t.replace(/[*?]/g, '').length < 2) return null;
+    return t.replace(/\*/g, '%').replace(/\?/g, '_');
+  }
+
+  app.get('/api/busqueda', sesion, conMotivo, (req, res) => {
+    const q = req.query;
+    const al = alcance(req);
+    const where = [al.sql], args = [...al.args];
+    if (q.patente) {
+      const pat = patronParcial(q.patente);
+      if (!pat) return res.status(400).json({ error: 'Patente: al menos 2 caracteres conocidos (use * y ? para los desconocidos)' });
+      where.push("REPLACE(patente, '-', '') LIKE ?"); args.push(pat);
+    }
+    if (q.color) {
+      if (!geo.COLORES.includes(q.color)) return res.status(400).json({ error: 'Color inválido' });
+      where.push('color = ?'); args.push(q.color);
+    }
+    if (q.comuna) { where.push('comuna = ?'); args.push(String(q.comuna)); }
+    if (q.camara) { where.push('camara = ?'); args.push(String(q.camara)); }
+    const desde = fechaISO(q.desde), hasta = fechaISO(q.hasta);
+    if (desde) { where.push('timestamp >= ?'); args.push(desde); }
+    if (hasta) { where.push('timestamp <= ?'); args.push(hasta); }
+    if (q.solo_alertas === '1' || q.solo_alertas === 'true') where.push('nivel IS NOT NULL');
+    if (where.length - (req.usuario.comuna ? 1 : 0) <= 1 && !q.patente && !q.color) {
+      return res.status(400).json({ error: 'Indique al menos patente o color, o acote cámara/fechas' });
+    }
+    const filas = db.prepare(`SELECT * FROM eventos WHERE ${where.join(' AND ')} ORDER BY timestamp DESC LIMIT 1000`).all(...args);
+    auditar(req, 'BUSQUEDA', { patente: q.patente || null, color: q.color || null, comuna: q.comuna || null, camara: q.camara || null,
+      desde, hasta, resultados: filas.length, motivo: req.motivo });
+    res.json({ resultados: filas.map(filaEvento), patentes: new Set(filas.map((f) => f.patente)).size, limite: filas.length === 1000 });
+  });
+
+  /** Patentes presentes en TODOS los lugares/horarios indicados */
+  app.post('/api/busqueda/lugares', sesion, conMotivo, (req, res) => {
+    const lugares = Array.isArray(req.body && req.body.lugares) ? req.body.lugares : [];
+    if (lugares.length < 2 || lugares.length > 6) return res.status(400).json({ error: 'Indique entre 2 y 6 lugares' });
+    const al = alcance(req);
+    const conjuntos = [];
+    const detalle = {};
+    for (const [i, l] of lugares.entries()) {
+      const desde = fechaISO(l.desde), hasta = fechaISO(l.hasta);
+      if (!desde || !hasta || desde >= hasta) return res.status(400).json({ error: `Lugar ${i + 1}: indique desde y hasta` });
+      if (Date.parse(hasta) - Date.parse(desde) > 7 * 86400e3) return res.status(400).json({ error: `Lugar ${i + 1}: ventana máxima de 7 días` });
+      if (!l.camara && !l.comuna) return res.status(400).json({ error: `Lugar ${i + 1}: indique cámara o comuna` });
+      const filtro = l.camara ? 'camara = ?' : 'comuna = ?';
+      const filas = db.prepare(`SELECT id, patente, camara, comuna, timestamp, color FROM eventos
+        WHERE ${filtro} AND timestamp BETWEEN ? AND ? AND ${al.sql}`).all(String(l.camara || l.comuna), desde, hasta, ...al.args);
+      conjuntos.push(new Set(filas.map((f) => f.patente)));
+      for (const f of filas) (detalle[f.patente] ||= []).push({ lugar: i + 1, ...f });
+    }
+    const comunes = [...conjuntos[0]].filter((p) => conjuntos.every((c) => c.has(p)));
+    const resultado = comunes.map((p) => ({
+      patente: p, avistamientos: detalle[p].sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+    }));
+    auditar(req, 'BUSQUEDA_LUGARES', { lugares: lugares.map((l) => ({ camara: l.camara, comuna: l.comuna, desde: l.desde, hasta: l.hasta })),
+      resultados: resultado.length, motivo: req.motivo });
+    res.json({ resultado });
+  });
+
+  /** Convoy: patentes vistas en las mismas cámaras, pocos minutos antes/después del objetivo */
+  app.get('/api/busqueda/convoy', sesion, conMotivo, (req, res) => {
+    const patente = normalizar(req.query.patente);
+    if (!patente) return res.status(400).json({ error: 'Indique la patente' });
+    const ventana = Math.min(Math.max(Number(req.query.ventana) || 2, 0.5), 15) * 60e3;
+    const minimo = Math.min(Math.max(Number(req.query.minimo) || 3, 2), 20);
+    const dias = Math.min(Math.max(Number(req.query.dias) || 7, 1), 30);
+    const al = alcance(req);
+    const objetivo = db.prepare(`SELECT * FROM eventos WHERE patente = ? AND timestamp >= ? AND ${al.sql} ORDER BY timestamp`)
+      .all(patente, new Date(Date.now() - dias * 86400e3).toISOString(), ...al.args);
+    const acompa = {};
+    const cerca = db.prepare(`SELECT patente, camara, comuna, timestamp, color FROM eventos
+      WHERE camara = ? AND patente != ? AND timestamp BETWEEN ? AND ?`);
+    for (const o of objetivo) {
+      const t = Date.parse(o.timestamp);
+      for (const f of cerca.all(o.camara, patente, new Date(t - ventana).toISOString(), new Date(t + ventana).toISOString())) {
+        const a = (acompa[f.patente] ||= { patente: f.patente, camaras: new Set(), avistamientos: [], color: f.color });
+        if (!a.camaras.has(o.camara)) {
+          a.camaras.add(o.camara);
+          a.avistamientos.push({ camara: o.camara, comuna: f.comuna, timestamp: f.timestamp,
+            diferenciaSeg: Math.round((Date.parse(f.timestamp) - t) / 1000) });
+        }
+      }
+    }
+    const resultado = Object.values(acompa).filter((a) => a.camaras.size >= minimo)
+      .map((a) => ({ patente: a.patente, color: a.color, coincidencias: a.camaras.size, avistamientos: a.avistamientos }))
+      .sort((a, b) => b.coincidencias - a.coincidencias);
+    auditar(req, 'BUSQUEDA_CONVOY', { patente, ventanaMin: ventana / 60e3, minimo, dias, resultados: resultado.length, motivo: req.motivo });
+    res.json({ patente, lecturasObjetivo: objetivo.length, resultado });
+  });
+
   // ---- red nacional: nodos comunales federados a este hub
   app.get('/api/nodos', soloAdminNacional, (req, res) => {
     const limite = new Date(Date.now() - 10 * 60e3).toISOString();
@@ -588,6 +743,8 @@ function crearApp(cfg, log = console) {
       telegram: Boolean(cfg.telegramToken && cfg.telegramChatId), zonaHoraria: cfg.timezone, version,
       nodo: cfg.nodoNombre, regiones: geo.REGIONES, conectividades: geo.CONECTIVIDADES, energias: geo.ENERGIAS,
       federacion: federacion.info(), bateriaMinima: cfg.bateriaMinima,
+      mapa: cfg.mapaEnLinea ? { estilo: cfg.mapaEstilo, satelite: cfg.mapaSatelite } : null,
+      colores: geo.COLORES, exigirMotivo: cfg.exigirMotivo, fotosTodas: cfg.fotosTodas, fotosDias: cfg.fotosDias,
     });
   });
 

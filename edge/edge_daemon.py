@@ -436,6 +436,57 @@ def recortar_roi(frame, roi):
     return frame[y0:int((y + rh) * h), x0:int((x + rw) * w)], (x0, y0)
 
 
+def color_vehiculo(img, caja) -> str | None:
+    """
+    Color aproximado de la carrocería, tomado del frente del auto alrededor de la
+    patente (parrilla, capó y parachoques), excluyendo la patente misma.
+    Devuelve: blanco, gris, negro, rojo, azul, verde, amarillo, naranjo, cafe, morado o None.
+    """
+    import cv2
+    import numpy as np
+    if img is None or caja is None:
+        return None
+    h_img, w_img = img.shape[:2]
+    x1, y1, x2, y2 = (int(round(v)) for v in caja)
+    w, h = max(x2 - x1, 1), max(y2 - y1, 1)
+    if w < 20 or h < 6:
+        return None
+    zonas = [
+        (x1 - w // 2, y1 - int(h * 2.2), x2 + w // 2, y1 - h // 3),   # sobre la patente
+        (x1 - int(w * 0.9), y1, x1 - w // 6, y2),                     # costado izquierdo
+        (x2 + w // 6, y1, x2 + int(w * 0.9), y2),                     # costado derecho
+    ]
+    muestras = []
+    for a, b, c, d in zonas:
+        a, b, c, d = max(a, 0), max(b, 0), min(c, w_img), min(d, h_img)
+        if c - a > 4 and d - b > 4:
+            muestras.append(img[b:d, a:c].reshape(-1, 3))
+    if not muestras:
+        return None
+    px = np.concatenate(muestras).astype(np.uint8).reshape(-1, 1, 3)
+    hsv = cv2.cvtColor(px, cv2.COLOR_BGR2HSV).reshape(-1, 3).astype(int)
+    v = hsv[:, 2]
+    hsv = hsv[(v > 25) & (v < 250)] if ((v > 25) & (v < 250)).sum() > 30 else hsv  # sin reflejos ni sombras extremas
+    s_med, v_med = float(np.median(hsv[:, 1])), float(np.median(hsv[:, 2]))
+    if v_med < 55:
+        return "negro"
+    if s_med < 40:
+        return "blanco" if v_med > 175 else "gris"
+    cromaticos = hsv[hsv[:, 1] >= 40]
+    hue = float(np.median(cromaticos[:, 0])) if len(cromaticos) else 0.0
+    if hue < 8 or hue >= 165:
+        return "rojo" if v_med >= 90 or s_med > 150 else "cafe"
+    if hue < 22:
+        return "naranjo" if v_med >= 150 else "cafe"
+    if hue < 34:
+        return "amarillo"
+    if hue < 85:
+        return "verde"
+    if hue < 130:
+        return "azul"
+    return "morado"
+
+
 def jpeg_evidencia(frame) -> bytes:
     import cv2
     h, w = frame.shape[:2]
@@ -452,33 +503,55 @@ def ahora_iso() -> str:
 # =====================================================================
 # Modos de operación
 # =====================================================================
-def enviar(patente, conf, frame, cfg, cliente, origen="CAM"):
-    r = cliente.enviar_lectura({"patente": patente, "confianza": round(conf * 100, 1), "capturado": ahora_iso()})
+def color_votado(estado: dict, patente: str) -> str | None:
+    """Color más visto entre las lecturas de este vehículo (incluye lecturas con 1 carácter distinto)."""
+    from collections import Counter
+    votos = Counter()
+    for lectura, colores in estado.get("colores", {}).items():
+        if Confirmador._similares(lectura, patente):
+            votos.update(c for c in colores if c)
+    return votos.most_common(1)[0][0] if votos else None
+
+
+def enviar(patente, conf, frame, cfg, cliente, origen="CAM", color=None):
+    lectura = {"patente": patente, "confianza": round(conf * 100, 1), "capturado": ahora_iso()}
+    if color:
+        lectura["color"] = color
+    r = cliente.enviar_lectura(lectura)
     if r is None:
         return
+    # El servidor decide si quiere la foto (alertas, o todas si SAVE_ALL_PHOTOS está activo)
+    pedir = r.get("pedir_foto", r.get("alerta"))
+    if pedir and cfg["evidencia"] and frame is not None:
+        jpeg = jpeg_evidencia(frame)
+        if jpeg:
+            threading.Thread(target=cliente.subir_foto, args=(r["id"], jpeg), daemon=True).start()
     if r.get("alerta"):
         log.warning("🚨 ALERTA %s → %s", r.get("patente"), r.get("estado"))
-        if cfg["evidencia"] and frame is not None:
-            jpeg = jpeg_evidencia(frame)
-            if jpeg:
-                threading.Thread(target=cliente.subir_foto, args=(r["id"], jpeg), daemon=True).start()
     else:
-        log.info("%s %s (%.1f%%) → %s", origen, r.get("patente"), conf * 100, r.get("estado"))
+        log.info("%s %s%s (%.1f%%) → %s", origen, r.get("patente"), f" [{color}]" if color else "", conf * 100, r.get("estado"))
 
 
 def procesar_cuadro(frame, ocr, cfg, confirmador, cliente, estado: dict):
     zona, _ = recortar_roi(frame, cfg["roi"])
-    for lectura, conf, _caja in candidatos(ocr.leer(zona), cfg["min_conf"]):
+    colores = estado.setdefault("colores", {})
+    for lectura, conf, caja in candidatos(ocr.leer(zona), cfg["min_conf"]):
         estado["mejor"][lectura] = max(conf, estado["mejor"].get(lectura, 0))
         estado["foto"] = frame
+        try:
+            colores.setdefault(lectura, []).append(color_vehiculo(zona, caja))
+        except Exception:  # noqa: BLE001 — el color es opcional, nunca detiene la lectura
+            pass
         patente = confirmador.registrar(lectura, conf)
         if patente:
-            enviar(patente, estado["mejor"].get(patente, conf), frame, cfg, cliente)
+            enviar(patente, estado["mejor"].get(patente, conf), frame, cfg, cliente, color=color_votado(estado, patente))
     # Vehículos que salieron de cuadro antes de juntar todos los votos
     for patente in confirmador.vencidas():
-        enviar(patente, estado["mejor"].get(patente, cfg["min_conf"]), estado.get("foto"), cfg, cliente)
+        enviar(patente, estado["mejor"].get(patente, cfg["min_conf"]), estado.get("foto"), cfg, cliente,
+               color=color_votado(estado, patente))
     if len(estado["mejor"]) > 500:
         estado["mejor"].clear()
+        colores.clear()
 
 
 def hilos_fondo(cliente: Cliente, cfg: dict, parar: threading.Event):

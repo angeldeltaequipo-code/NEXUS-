@@ -63,7 +63,10 @@ const CAMARAS = [
   ['CAM-PARENAS-01', 'Punta Arenas', 'Magallanes', -53.1638, -70.9171, 'fibra', 'red', 'Av. Bulnes'],
 ];
 const SIN_SENAL = new Set(['CAM-AHOSP-01', 'CAM-PARRAL-01']); // para mostrar el monitoreo
-const ROBADO = 'RJKT-83', CLONADA = 'BCFG-21';
+const ROBADO = 'RJKT-83', CLONADA = 'BCFG-21', ACOMPANANTE = 'TZKB-47';
+// Distribución aproximada de colores del parque automotriz
+const COLORES = [['blanco', 26], ['gris', 24], ['negro', 16], ['rojo', 10], ['azul', 9], ['verde', 4], ['cafe', 4], ['amarillo', 2], ['naranjo', 2], ['morado', 1], [null, 2]];
+const colorAzar = () => { let r = Math.random() * 100; for (const [c, p] of COLORES) { if ((r -= p) < 0) return c; } return 'gris'; };
 const RUTA_ROBADO = [ // minutos atrás: viaje Santiago → Linares por Ruta 5
   ['CAM-ECENTRAL-01', 205], ['CAM-SBERN-R5', 186], ['CAM-RCG-R5', 150], ['CAM-SFER-R5', 118],
   ['CAM-CURICO-R5', 88], ['CAM-TALCA-R5', 55], ['CAM-LINARES-R5', 22],
@@ -117,7 +120,7 @@ function telemetria(c) {
   await api('POST', '/api/hotlist', { patente: 'PXTV-61', motivo: 'Encargo por robo (Carabineros)', nivel: 'CRITICA' });
 
   const cam = (id) => ({ 'X-API-Key': claves[id] });
-  const leer = (id, patente, min) => api('POST', '/api/alerta', { patente, confianza: (90 + Math.random() * 9).toFixed(1), capturado: haceMin(min) }, cam(id));
+  const leer = (id, patente, min, color = colorAzar()) => api('POST', '/api/alerta', { patente, color, confianza: (90 + Math.random() * 9).toFixed(1), capturado: haceMin(min) }, cam(id));
 
   // Tránsito normal de las últimas 4 horas en toda la red
   let n = 0;
@@ -127,16 +130,21 @@ function telemetria(c) {
     for (let i = 0; i < lecturas; i++) { await leer(c[0], patenteAzar(), Math.random() * 240); n++; }
   }
   // Auto robado viajando por la Ruta 5
-  for (const [id, min] of RUTA_ROBADO) { await leer(id, ROBADO, min); n++; }
+  for (const [id, min] of RUTA_ROBADO) {
+    await leer(id, ROBADO, min, 'negro');
+    await leer(id, ACOMPANANTE, min - 0.6, 'blanco'); // convoy: lo sigue a 36 s
+    n += 2;
+  }
   // Patente clonada: dos autos distintos con la misma patente
-  await leer('CAM-LCONDES-01', CLONADA, 48); await leer('CAM-ANF-CENTRO', CLONADA, 21); n += 2;
+  await leer('CAM-LCONDES-01', CLONADA, 48, 'cafe'); await leer('CAM-ANF-CENTRO', CLONADA, 21, 'cafe'); n += 2;
   console.log(`Lecturas generadas: ${n}`);
 
   const latidos = async () => {
     for (const c of CAMARAS) if (!SIN_SENAL.has(c[0])) await api('POST', '/api/heartbeat', { telemetria: telemetria(c) }, cam(c[0]));
   };
   await latidos();
-  console.log(`Listo. Rastree ${ROBADO} (robado, Ruta 5) y ${CLONADA} (clonada) en la pestaña "Mapa y rastreo".`);
+  console.log(`Listo. Rastree ${ROBADO} (robado, Ruta 5) y ${CLONADA} (clonada) en "Mapa y rastreo";`);
+  console.log(`en "Investigación" busque RJ*83 o el convoy de ${ROBADO} (lo acompaña ${ACOMPANANTE}).`);
 
   if (args.vivo) {
     console.log('Modo en vivo: generando tránsito (Ctrl+C para detener)…');

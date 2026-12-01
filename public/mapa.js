@@ -1,10 +1,11 @@
-/* NEXUS-LPR — Mapa nacional y rastreo de patentes (SVG, sin servicios externos) */
+/* NEXUS-LPR — Mapa y rastreo con MapLibre GL.
+ * Con internet: calles (OpenFreeMap), foto satelital (Esri), edificios 3D, inclinación y rotación.
+ * Sin internet: contorno de Chile incluido en el programa, con las mismas capas de cámaras, rutas y alertas. */
 'use strict';
 
 (function () {
-  const NS = 'http://www.w3.org/2000/svg';
   const TZ = 'America/Santiago';
-  const C = { ok: '#16a34a', off: '#dc2626', gris: '#94a3b8', alerta: '#dc2626', prec: '#d97706', ruta: '#0284c7', tierra: '#ffffff', vecino: '#f1f5f9', mar: '#e0f2fe' };
+  const CHILE = [[-76.5, -56.2], [-66.2, -17.3]];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fecha = (iso) => new Date(iso).toLocaleString('es-CL', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
   const hace = (iso) => {
@@ -12,109 +13,158 @@
     const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
     return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : fecha(iso);
   };
+  const $ = (id) => document.getElementById(id);
 
-  let base = null;          // datos del contorno
+  let mapa = null, cfgMapa = null, modo = 'local';
   let datos = { camaras: [], alertas: [], porRegion: [] };
-  let ruta = null;          // resultado de /api/ruta
-  let seleccion = null;     // id de cámara seleccionada
-  let vista = null;         // viewBox actual {x,y,w,h}
-  let svg, capa;
+  let ruta = null, seleccion = null, satelite = false, vista3d = false;
+  let marcadoresRuta = [], marcadoresAlerta = [];
+  let iniciando = null;
 
-  const proy = (lat, lng) => {
-    const p = base.proyeccion;
-    return [(lng - p.lng0) * Math.cos((p.latRef * Math.PI) / 180) * p.k, (p.lat0 - lat) * p.k];
-  };
-  const el = (tag, attrs = {}, padre) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    if (padre) padre.appendChild(n);
-    return n;
-  };
-  const escalaPx = () => vista.w / svg.clientWidth; // unidades de mapa por píxel de pantalla
-
-  function setVista(v) {
-    const L = base.limites;
-    const w = Math.min(Math.max(v.w, 30), L.yMax);           // zoom entre ~3 km y Chile completo
-    const h = w * (svg.clientHeight / svg.clientWidth);
-    vista = { x: Math.min(Math.max(v.x, -h), L.xMax + h - w), y: Math.min(Math.max(v.y, -h * 0.5), L.yMax + h * 0.5 - h), w, h };
-    svg.setAttribute('viewBox', `${vista.x} ${vista.y} ${vista.w} ${vista.h}`);
-    dibujar();
+  // ------------------------------------------------------------ estilos
+  function estiloLocal() {
+    return {
+      version: 8,
+      sources: { pais: { type: 'geojson', data: '/mapa/chile.geojson', attribution: 'Natural Earth' } },
+      layers: [
+        { id: 'fondo', type: 'background', paint: { 'background-color': '#dbeafe' } },
+        { id: 'vecinos', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'fill-color': '#f1f5f9' } },
+        { id: 'vecinos-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'line-color': '#cbd5e1', 'line-width': 0.8 } },
+        { id: 'chile', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'fill-color': '#ffffff' } },
+        { id: 'chile-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'line-color': '#64748b', 'line-width': 1 } },
+      ],
+    };
   }
 
-  /** Ajusta la vista a un conjunto de puntos [x,y] */
-  function encuadrar(puntos, margen = 60) {
-    if (!puntos.length) return chileCompleto();
-    const xs = puntos.map((p) => p[0]), ys = puntos.map((p) => p[1]);
-    let x0 = Math.min(...xs) - margen, x1 = Math.max(...xs) + margen, y0 = Math.min(...ys) - margen, y1 = Math.max(...ys) + margen;
-    const ratio = svg.clientHeight / svg.clientWidth;
-    let w = x1 - x0, h = y1 - y0;
-    if (h / w > ratio) { const nw = h / ratio; x0 -= (nw - w) / 2; w = nw; } else { const nh = w * ratio; y0 -= (nh - h) / 2; h = nh; }
-    setVista({ x: x0, y: y0, w });
-  }
-  function chileCompleto() {
-    const L = base.limites;
-    const ratio = svg.clientHeight / svg.clientWidth;
-    const w = Math.max(L.xMax + 200, L.yMax / ratio);
-    setVista({ x: L.xMax / 2 - w / 2, y: 0, w });
+  /** ¿Hay acceso al servidor de mapas? (5 s máximo, si no: mapa local) */
+  async function estiloEnLinea() {
+    if (!cfgMapa || !cfgMapa.estilo || !navigator.onLine) return null;
+    try {
+      const r = await fetch(cfgMapa.estilo, { signal: AbortSignal.timeout(5000) });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch { return null; }
   }
 
-  function dibujar() {
-    if (!capa) return;
-    capa.replaceChildren();
-    const px = escalaPx();
-    const r = 6 * px;
+  // ------------------------------------------------------------- capas
+  function geoCamaras() {
+    return {
+      type: 'FeatureCollection',
+      features: datos.camaras.map((c) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+        properties: {
+          id: c.id, estado: !c.activa ? 'gris' : c.online ? 'ok' : 'off',
+          starlink: c.conectividad === 'starlink', bateriaBaja: c.bateria_baja, sel: c.id === seleccion,
+        },
+      })),
+    };
+  }
 
-    // Cámaras
-    for (const c of datos.camaras) {
-      const [x, y] = proy(c.lat, c.lng);
-      const color = !c.activa ? C.gris : c.online ? C.ok : C.off;
-      const g = el('g', { 'data-camara': c.id, class: 'cursor-pointer' }, capa);
-      if (c.id === seleccion) el('circle', { cx: x, cy: y, r: r * 2.2, fill: 'none', stroke: C.ruta, 'stroke-width': 2.5 * px }, g);
-      if (c.bateria_baja) el('circle', { cx: x, cy: y, r: r * 1.6, fill: 'none', stroke: C.prec, 'stroke-width': 2 * px }, g);
-      if (c.conectividad === 'starlink') {
-        el('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, fill: color, stroke: '#fff', 'stroke-width': 1.5 * px, transform: `rotate(45 ${x} ${y})` }, g);
-      } else {
-        el('circle', { cx: x, cy: y, r, fill: color, stroke: '#fff', 'stroke-width': 1.5 * px }, g);
+  function geoRuta() {
+    const vacio = { type: 'FeatureCollection', features: [] };
+    if (!ruta) return vacio;
+    const porId = Object.fromEntries(ruta.puntos.filter((p) => p.lat != null).map((p) => [p.id, p]));
+    return {
+      type: 'FeatureCollection',
+      features: ruta.segmentos.filter((s) => porId[s.desde] && porId[s.hasta]).map((s) => ({
+        type: 'Feature',
+        properties: { imposible: s.imposible },
+        geometry: { type: 'LineString', coordinates: [[porId[s.desde].lng, porId[s.desde].lat], [porId[s.hasta].lng, porId[s.hasta].lat]] },
+      })),
+    };
+  }
+
+  function agregarCapas() {
+    const antesDeEtiquetas = mapa.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+
+    if (modo === 'enlinea') {
+      mapa.addSource('satelite', { type: 'raster', tiles: [cfgMapa.satelite], tileSize: 256, maxzoom: 19, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' });
+      mapa.addLayer({ id: 'satelite', type: 'raster', source: 'satelite', layout: { visibility: 'none' } }, antesDeEtiquetas);
+      const fuenteEdificios = Object.keys(mapa.getStyle().sources).find((k) => /openmaptiles/i.test(k));
+      if (fuenteEdificios && !mapa.getStyle().layers.some((l) => l.type === 'fill-extrusion')) {
+        mapa.addLayer({
+          id: 'edificios-3d', type: 'fill-extrusion', source: fuenteEdificios, 'source-layer': 'building', minzoom: 14,
+          layout: { visibility: 'none' },
+          paint: {
+            'fill-extrusion-color': '#e8e1d6',
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 7],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.9,
+          },
+        }, antesDeEtiquetas);
       }
-      el('title', {}, g).textContent = `${c.nombre} (${c.id}) · ${c.comuna || ''} · ${c.online ? 'en línea' : 'sin señal'}`;
+      try { mapa.setSky({ 'sky-color': '#5b9be0', 'horizon-color': '#d9e9f7', 'fog-color': '#e6eef6', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.35 }); } catch { /* opcional */ }
     }
 
-    // Rutas de rastreo
-    if (ruta && ruta.puntos.length) {
-      const pts = ruta.puntos.filter((p) => p.lat != null).map((p) => ({ ...p, xy: proy(p.lat, p.lng) }));
-      const porId = Object.fromEntries(pts.map((p) => [p.id, p]));
-      for (const s of ruta.segmentos) {
-        const a = porId[s.desde], b = porId[s.hasta];
-        if (!a || !b) continue;
-        el('line', { x1: a.xy[0], y1: a.xy[1], x2: b.xy[0], y2: b.xy[1], stroke: s.imposible ? C.alerta : C.ruta,
-          'stroke-width': 3 * px, 'stroke-dasharray': s.imposible ? `${8 * px} ${5 * px}` : 'none', 'stroke-linecap': 'round' }, capa);
-      }
-      pts.forEach((p, i) => {
-        const g = el('g', {}, capa);
-        el('circle', { cx: p.xy[0], cy: p.xy[1], r: 10 * px, fill: p.nivel ? C.alerta : C.ruta, stroke: '#fff', 'stroke-width': 2 * px }, g);
-        const t = el('text', { x: p.xy[0], y: p.xy[1] + 4 * px, 'text-anchor': 'middle', 'font-size': 11 * px, 'font-weight': 700, fill: '#fff' }, g);
-        t.textContent = i + 1;
-        el('title', {}, g).textContent = `${i + 1}. ${fecha(p.timestamp)} · ${p.comuna || p.pasaje} · ${p.camara}`;
+    mapa.addSource('ruta', { type: 'geojson', data: geoRuta() });
+    mapa.addLayer({ id: 'ruta-borde', type: 'line', source: 'ruta', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } });
+    mapa.addLayer({ id: 'ruta', type: 'line', source: 'ruta', filter: ['!', ['get', 'imposible']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#0284c7', 'line-width': 4 } });
+    mapa.addLayer({ id: 'ruta-imposible', type: 'line', source: 'ruta', filter: ['get', 'imposible'], paint: { 'line-color': '#dc2626', 'line-width': 4, 'line-dasharray': [2, 1.5] } });
+
+    mapa.addSource('camaras', { type: 'geojson', data: geoCamaras() });
+    const radio = ['interpolate', ['linear'], ['zoom'], 4, 4.5, 10, 7, 16, 10];
+    mapa.addLayer({ id: 'cam-bateria', type: 'circle', source: 'camaras', filter: ['get', 'bateriaBaja'],
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 10, 10, 13, 16, 16], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#f59e0b', 'circle-stroke-width': 2.5 } });
+    mapa.addLayer({ id: 'cam-sel', type: 'circle', source: 'camaras', filter: ['get', 'sel'],
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 13, 10, 16, 16, 19], 'circle-color': 'rgba(2,132,199,0.15)', 'circle-stroke-color': '#0284c7', 'circle-stroke-width': 2.5 } });
+    mapa.addLayer({ id: 'camaras', type: 'circle', source: 'camaras', paint: {
+      'circle-radius': radio,
+      'circle-color': ['match', ['get', 'estado'], 'ok', '#16a34a', 'off', '#dc2626', '#94a3b8'],
+      'circle-stroke-color': ['case', ['get', 'starlink'], '#38bdf8', '#ffffff'],
+      'circle-stroke-width': ['case', ['get', 'starlink'], 3.5, 2],
+    } });
+
+    mapa.on('click', 'camaras', (ev) => { seleccion = ev.features[0].properties.id; actualizarCapas(); panelCamara(); });
+    mapa.on('mouseenter', 'camaras', () => { mapa.getCanvas().style.cursor = 'pointer'; });
+    mapa.on('mouseleave', 'camaras', () => { mapa.getCanvas().style.cursor = ''; });
+  }
+
+  function actualizarCapas() {
+    if (!mapa || !mapa.getSource('camaras')) return;
+    mapa.getSource('camaras').setData(geoCamaras());
+    mapa.getSource('ruta').setData(geoRuta());
+
+    // Números del recorrido
+    marcadoresRuta.forEach((m) => m.remove());
+    marcadoresRuta = [];
+    if (ruta) {
+      ruta.puntos.filter((p) => p.lat != null).forEach((p, i) => {
+        const el = document.createElement('div');
+        el.className = `marca-ruta ${p.nivel ? 'marca-ruta-alerta' : ''}`;
+        el.textContent = i + 1;
+        el.title = `${i + 1}. ${fecha(p.timestamp)} · ${p.comuna || p.pasaje} · ${p.camara}`;
+        marcadoresRuta.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(mapa));
       });
     }
 
-    // Alertas recientes: pulso animado
-    const ahora = Date.now();
+    // Alertas de los últimos 30 minutos: pulso
+    marcadoresAlerta.forEach((m) => m.remove());
+    marcadoresAlerta = [];
+    const vistos = new Set();
     for (const a of datos.alertas) {
-      const edadMin = (ahora - Date.parse(a.timestamp)) / 60e3;
-      if (edadMin > 30) continue;
-      const [x, y] = proy(a.lat, a.lng);
-      const col = a.nivel === 'CRITICA' ? C.alerta : C.prec;
-      const pulso = el('circle', { cx: x, cy: y, r: r, fill: 'none', stroke: col, 'stroke-width': 3 * px }, capa);
-      el('animate', { attributeName: 'r', from: r, to: r * 5, dur: '1.6s', repeatCount: 'indefinite' }, pulso);
-      el('animate', { attributeName: 'opacity', from: 1, to: 0, dur: '1.6s', repeatCount: 'indefinite' }, pulso);
+      const clave = `${a.lat},${a.lng}`;
+      if ((Date.now() - Date.parse(a.timestamp)) / 60e3 > 30 || vistos.has(clave)) continue;
+      vistos.add(clave);
+      const el = document.createElement('div');          // MapLibre posiciona este con transform
+      const anillo = document.createElement('div');      // y la animación va en el interior
+      anillo.className = `pulso ${a.nivel === 'CRITICA' ? 'pulso-critico' : 'pulso-precaucion'}`;
+      el.appendChild(anillo);
+      el.title = `${a.patente} · ${a.estado}`;
+      marcadoresAlerta.push(new maplibregl.Marker({ element: el }).setLngLat([a.lng, a.lat]).addTo(mapa));
     }
+  }
+
+  function encuadrar(puntos, padding = 70) {
+    if (!puntos.length) return mapa.fitBounds(CHILE, { padding: 20, duration: 600 });
+    const lngs = puntos.map((p) => p[0]), lats = puntos.map((p) => p[1]);
+    mapa.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding, maxZoom: 15, duration: 800 });
   }
 
   // ------------------------------------------------------------ paneles
   function panelCamara() {
     const c = datos.camaras.find((x) => x.id === seleccion);
-    const box = document.getElementById('mapa-detalle');
+    const box = $('mapa-detalle');
     if (!c) { box.innerHTML = '<p class="text-sm text-muted">Toque una cámara en el mapa para ver su estado.</p>'; return; }
     const t = c.telemetria || {};
     const fila = (k, v) => (v == null || v === '' ? '' : `<div class="flex justify-between gap-3 py-1"><span class="text-muted">${k}</span><span class="font-medium text-right">${v}</span></div>`);
@@ -136,11 +186,13 @@
         ${fila('Enlace', t.bajada_mbps != null ? `${t.bajada_mbps} ↓ / ${t.subida_mbps ?? '—'} ↑ Mbps` : null)}
         ${fila('Temperatura equipo', t.temp_c != null ? `${t.temp_c} °C` : null)}
         ${fila('Telemetría', c.telemetria_ts ? hace(c.telemetria_ts) : null)}
-      </div>`;
+      </div>
+      <button class="btn-mini mt-3" id="mapa-ir-camara">Acercar a esta cámara</button>`;
+    $('mapa-ir-camara').addEventListener('click', () => mapa.flyTo({ center: [c.lng, c.lat], zoom: 17, pitch: vista3d ? 60 : 0, duration: 1500 }));
   }
 
   function panelRegiones() {
-    document.getElementById('mapa-regiones').innerHTML = datos.porRegion.map((r) => `
+    $('mapa-regiones').innerHTML = datos.porRegion.map((r) => `
       <div class="flex items-center justify-between py-1.5 text-sm">
         <span>${esc(r.region)}</span>
         <span class="font-mono text-xs"><span class="${r.online < r.camaras ? 'text-amber-600' : 'text-emerald-600'}">${r.online}</span>/${r.camaras}</span>
@@ -148,18 +200,18 @@
   }
 
   function panelAlertas() {
-    document.getElementById('mapa-alertas').innerHTML = datos.alertas.slice(0, 12).map((a) => `
+    $('mapa-alertas').innerHTML = datos.alertas.slice(0, 12).map((a) => `
       <li class="py-2.5 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded" data-rastrear="${esc(a.patente)}">
         <div class="flex items-center justify-between gap-2">
           <span class="font-mono font-bold text-sm">${esc(a.patente)}</span>
-          <span class="${a.tipo_alerta === 'CLONACION' ? 'badge-alerta' : a.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">${a.tipo_alerta === 'CLONACION' ? 'CLONACIÓN' : a.nivel === 'CRITICA' ? 'CRÍTICA' : 'PRECAUCIÓN'}</span>
+          <span class="${a.tipo_alerta === 'CLONACION' || a.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">${a.tipo_alerta === 'CLONACION' ? 'CLONACIÓN' : a.nivel === 'CRITICA' ? 'CRÍTICA' : 'PRECAUCIÓN'}</span>
         </div>
         <p class="text-xs text-muted mt-0.5">${esc(a.comuna || a.pasaje)} · ${hace(a.timestamp)}${a.nodo ? ` · red: ${esc(a.nodo)}` : ''}</p>
       </li>`).join('') || '<li class="py-4 text-sm text-muted text-center">Sin alertas en las últimas 2 horas</li>';
   }
 
   function panelRuta() {
-    const box = document.getElementById('ruta-resultado');
+    const box = $('ruta-resultado');
     if (!ruta) { box.innerHTML = ''; return; }
     if (!ruta.puntos.length) { box.innerHTML = `<p class="text-sm text-muted py-2">Sin lecturas de ${esc(ruta.patente)} en los últimos días.</p>`; return; }
     const segPor = Object.fromEntries(ruta.segmentos.map((s) => [s.hasta, s]));
@@ -167,20 +219,20 @@
       ${ruta.clonacionSospechada ? '<p class="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">Tramo imposible detectado: probable patente clonada (dos vehículos con la misma patente).</p>' : ''}
       ${ruta.hotlist ? `<p class="text-xs mb-3"><span class="${ruta.hotlist.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">EN HOTLIST${ruta.hotlist.origen === 'nacional' ? ' NACIONAL' : ''}</span> <span class="text-muted ml-1">${esc(ruta.hotlist.motivo)}</span></p>` : ''}
       <p class="text-xs text-muted mb-2">${ruta.puntos.length} lecturas · ${ruta.comunas.length} comuna(s) · ${ruta.kmTotal} km recorridos</p>
-      <ol class="space-y-0">
+      <ol>
         ${ruta.puntos.map((p, i) => {
           const s = segPor[p.id];
           return `${s ? `<li class="pl-8 text-xs ${s.imposible ? 'text-red-700 font-semibold' : 'text-muted'} py-1">↓ ${s.km} km en ${s.minutos} min${s.kmh != null ? ` · ${s.kmh} km/h` : ''}${s.imposible ? ' · IMPOSIBLE' : ''}</li>` : ''}
-          <li class="flex gap-3 items-start py-1">
+          <li class="flex gap-3 items-start py-1 cursor-pointer" data-volar="${p.lng},${p.lat}">
             <span class="shrink-0 h-6 w-6 rounded-full ${p.nivel ? 'bg-red-600' : 'bg-sky-600'} text-white text-xs font-bold flex items-center justify-center">${i + 1}</span>
             <div class="text-sm"><p class="font-medium">${esc(p.comuna || p.pasaje)}${p.region ? `<span class="text-muted font-normal">, ${esc(p.region)}</span>` : ''}</p>
-            <p class="text-xs text-muted">${fecha(p.timestamp)} · ${esc(p.camara)}</p></div>
+            <p class="text-xs text-muted">${fecha(p.timestamp)} · ${esc(p.camara)}${p.color ? ` · ${esc(p.color)}` : ''}</p></div>
           </li>`;
         }).join('')}
       </ol>`;
   }
 
-  // -------------------------------------------------------------- carga
+  // ------------------------------------------------------------- carga
   async function api(url) {
     const r = await fetch(url);
     if (r.status === 401) { location.href = '/login.html'; throw new Error('sesión'); }
@@ -189,75 +241,82 @@
     return j;
   }
 
-  async function iniciar() {
-    if (svg) return;
-    base = await (await fetch('/chile-mapa.json')).json();
-    svg = document.getElementById('mapa-svg');
-    el('rect', { x: -5000, y: -5000, width: 12000, height: 15000, fill: C.mar }, svg);
-    el('path', { d: base.vecinos, fill: C.vecino, stroke: '#cbd5e1', 'stroke-width': 0.6 }, svg);
-    el('path', { d: base.chile, fill: C.tierra, stroke: '#64748b', 'stroke-width': 0.8 }, svg);
-    capa = el('g', {}, svg);
-
-    // Zoom con rueda y pellizco, arrastre para mover
-    svg.addEventListener('wheel', (ev) => {
-      ev.preventDefault();
-      const f = ev.deltaY > 0 ? 1.2 : 1 / 1.2;
-      const rect = svg.getBoundingClientRect();
-      const mx = vista.x + ((ev.clientX - rect.left) / rect.width) * vista.w;
-      const my = vista.y + ((ev.clientY - rect.top) / rect.height) * vista.h;
-      setVista({ x: mx - (mx - vista.x) * f, y: my - (my - vista.y) * f, w: vista.w * f });
-    }, { passive: false });
-    let arrastre = null;
-    svg.addEventListener('pointerdown', (ev) => { arrastre = { x: ev.clientX, y: ev.clientY, v: { ...vista }, movio: false }; });
-    window.addEventListener('pointermove', (ev) => {
-      if (!arrastre) return;
-      const dx = ev.clientX - arrastre.x, dy = ev.clientY - arrastre.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) arrastre.movio = true;
-      if (arrastre.movio) setVista({ x: arrastre.v.x - dx * escalaPx(), y: arrastre.v.y - dy * escalaPx(), w: arrastre.v.w });
+  function botones() {
+    $('mapa-chile').addEventListener('click', () => mapa.fitBounds(CHILE, { padding: 20, duration: 800 }));
+    $('mapa-ajustar').addEventListener('click', () => encuadrar(datos.camaras.map((c) => [c.lng, c.lat])));
+    $('mapa-satelite').addEventListener('click', () => {
+      satelite = !satelite;
+      mapa.setLayoutProperty('satelite', 'visibility', satelite ? 'visible' : 'none');
+      $('mapa-satelite').classList.toggle('btn-activo', satelite);
     });
-    window.addEventListener('pointerup', (ev) => {
-      if (arrastre && !arrastre.movio) {
-        const g = ev.target.closest && ev.target.closest('[data-camara]');
-        if (g) { seleccion = g.dataset.camara; panelCamara(); dibujar(); }
-      }
-      arrastre = null;
+    $('mapa-3d').addEventListener('click', () => {
+      vista3d = !vista3d;
+      if (mapa.getLayer('edificios-3d')) mapa.setLayoutProperty('edificios-3d', 'visibility', vista3d ? 'visible' : 'none');
+      mapa.easeTo({ pitch: vista3d ? 60 : 0, bearing: vista3d ? -20 : 0, duration: 900 });
+      $('mapa-3d').classList.toggle('btn-activo', vista3d);
     });
-    window.addEventListener('resize', () => vista && setVista(vista));
-
-    document.getElementById('mapa-chile').addEventListener('click', chileCompleto);
-    document.getElementById('mapa-ajustar').addEventListener('click', () => encuadrar(datos.camaras.map((c) => proy(c.lat, c.lng))));
-    document.getElementById('mapa-mas').addEventListener('click', () => setVista({ x: vista.x + vista.w * 0.15, y: vista.y + vista.h * 0.15, w: vista.w * 0.7 }));
-    document.getElementById('mapa-menos').addEventListener('click', () => setVista({ x: vista.x - vista.w * 0.2, y: vista.y - vista.h * 0.2, w: vista.w * 1.4 }));
-    document.getElementById('form-ruta').addEventListener('submit', (ev) => { ev.preventDefault(); rastrear(document.getElementById('ruta-patente').value); });
-    document.getElementById('ruta-limpiar').addEventListener('click', () => { ruta = null; document.getElementById('ruta-patente').value = ''; panelRuta(); dibujar(); });
-    document.getElementById('mapa-alertas').addEventListener('click', (ev) => {
+    $('form-ruta').addEventListener('submit', (ev) => { ev.preventDefault(); rastrear($('ruta-patente').value); });
+    $('ruta-limpiar').addEventListener('click', () => { ruta = null; $('ruta-patente').value = ''; panelRuta(); actualizarCapas(); });
+    $('mapa-alertas').addEventListener('click', (ev) => {
       const li = ev.target.closest('[data-rastrear]');
-      if (li) { document.getElementById('ruta-patente').value = li.dataset.rastrear; rastrear(li.dataset.rastrear); }
+      if (li) { $('ruta-patente').value = li.dataset.rastrear; rastrear(li.dataset.rastrear); }
     });
+    $('ruta-resultado').addEventListener('click', (ev) => {
+      const li = ev.target.closest('[data-volar]');
+      if (li) { const [lng, lat] = li.dataset.volar.split(',').map(Number); mapa.flyTo({ center: [lng, lat], zoom: 16, duration: 1200 }); }
+    });
+  }
 
+  async function crear() {
+    try { cfgMapa = (await api('/api/config')).mapa; } catch { cfgMapa = null; }
+    const estilo = await estiloEnLinea();
+    modo = estilo ? 'enlinea' : 'local';
+    maplibregl.setWorkerUrl('/vendor/maplibre/maplibre-gl-csp-worker.js');
+    mapa = new maplibregl.Map({
+      container: 'mapa-div', style: estilo || estiloLocal(), bounds: CHILE, fitBoundsOptions: { padding: 20 },
+      maxZoom: 19, minZoom: 2.5, maxPitch: 75, attributionControl: { compact: true }, dragRotate: true,
+      locale: { 'NavigationControl.ZoomIn': 'Acercar', 'NavigationControl.ZoomOut': 'Alejar', 'NavigationControl.ResetBearing': 'Apuntar al norte' },
+    });
+    mapa.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
+    mapa.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    $('mapa-modo').textContent = modo === 'enlinea' ? 'Mapa en línea' : 'Mapa local (sin internet)';
+    $('mapa-modo').className = modo === 'enlinea' ? 'badge-ok' : 'badge-gris';
+    $('mapa-satelite').classList.toggle('hidden', modo !== 'enlinea');
+    botones();
+    await new Promise((ok) => (mapa.loaded() ? ok() : mapa.once('load', ok)));
+    agregarCapas();
     await refrescar();
-    encuadrar(datos.camaras.map((c) => proy(c.lat, c.lng)));
+    encuadrar(datos.camaras.map((c) => [c.lng, c.lat]));
+    window.__nexusMapa = mapa;
+  }
+
+  function iniciar() {
+    if (!iniciando) iniciando = crear();
+    if (mapa) setTimeout(() => mapa.resize(), 50); // la pestaña estaba oculta
+    return iniciando;
   }
 
   async function refrescar() {
-    if (!svg) return;
+    if (!mapa) return;
     try {
       datos = await api('/api/mapa');
-      document.getElementById('mapa-resumen').textContent =
+      $('mapa-resumen').textContent =
         `${datos.camaras.length} cámaras · ${datos.camaras.filter((c) => c.online).length} en línea · ${new Set(datos.camaras.map((c) => c.comuna).filter(Boolean)).size} comunas`;
-      panelRegiones(); panelAlertas(); panelCamara(); dibujar();
+      panelRegiones(); panelAlertas(); panelCamara(); actualizarCapas();
     } catch { /* reintenta en el próximo ciclo */ }
   }
 
   async function rastrear(patente) {
     if (!patente || !patente.trim()) return;
+    const motivo = window.NexusMotivo ? window.NexusMotivo() : '';
+    if (motivo === null) return;
     try {
-      ruta = await api(`/api/ruta?patente=${encodeURIComponent(patente.trim())}`);
-      panelRuta();
-      const pts = ruta.puntos.filter((p) => p.lat != null).map((p) => proy(p.lat, p.lng));
-      if (pts.length) encuadrar(pts, 120); else dibujar();
+      ruta = await api(`/api/ruta?patente=${encodeURIComponent(patente.trim())}&motivo=${encodeURIComponent(motivo)}`);
+      panelRuta(); actualizarCapas();
+      const pts = ruta.puntos.filter((p) => p.lat != null).map((p) => [p.lng, p.lat]);
+      if (pts.length) encuadrar(pts, 90);
     } catch (e) {
-      document.getElementById('ruta-resultado').innerHTML = `<p class="text-sm text-red-700">${esc(e.message)}</p>`;
+      $('ruta-resultado').innerHTML = `<p class="text-sm text-red-700">${esc(e.message)}</p>`;
     }
   }
 
