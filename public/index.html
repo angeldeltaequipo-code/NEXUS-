@@ -25,7 +25,7 @@
         </div>
         <div>
           <h1 class="text-lg font-bold tracking-tight whitespace-nowrap">NEXUS-LPR</h1>
-          <p class="text-xs text-muted hidden sm:block">Centro de Comando · Linares, Región del Maule</p>
+          <p id="subtitulo" class="text-xs text-muted hidden sm:block">Centro de Comando</p>
         </div>
       </div>
       <div class="flex items-center gap-2 sm:gap-3">
@@ -45,10 +45,12 @@
     </div>
     <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto" id="tabs">
       <button data-tab="vivo" class="tab">En vivo</button>
+      <button data-tab="mapa" class="tab">Mapa y rastreo</button>
       <button data-tab="historial" class="tab">Historial</button>
       <button data-tab="camaras" class="tab">Cámaras</button>
-      <button data-tab="usuarios" class="tab solo-admin">Usuarios</button>
-      <button data-tab="auditoria" class="tab solo-admin">Auditoría</button>
+      <button data-tab="usuarios" class="tab solo-nacional">Usuarios</button>
+      <button data-tab="red" class="tab solo-nacional">Red nacional</button>
+      <button data-tab="auditoria" class="tab solo-nacional">Auditoría</button>
     </nav>
   </header>
 
@@ -113,6 +115,51 @@
       </div>
     </section>
 
+    <!-- ============================== MAPA Y RASTREO -->
+    <section id="tab-mapa" class="panel hidden">
+      <div class="grid lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 card overflow-hidden">
+          <div class="card-head">
+            <div><h2 class="text-sm font-semibold">Mapa de la red</h2><p id="mapa-resumen" class="text-xs text-muted"></p></div>
+            <div class="flex gap-1.5">
+              <button id="mapa-ajustar" class="btn-mini">Ajustar a cámaras</button>
+              <button id="mapa-chile" class="btn-mini">Chile completo</button>
+              <button id="mapa-mas" class="btn-mini" title="Acercar">＋</button>
+              <button id="mapa-menos" class="btn-mini" title="Alejar">－</button>
+            </div>
+          </div>
+          <svg id="mapa-svg" class="mapa-lienzo" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa de Chile con las cámaras de la red"></svg>
+          <div class="px-5 py-3 border-t border-slate-200 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-600"></span>En línea</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-red-600"></span>Sin señal</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rotate-45 bg-slate-500"></span>Starlink</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-amber-500"></span>Batería baja</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-red-500"></span>Alerta (30 min)</span>
+            <span>Rueda o pellizco: zoom · arrastre: mover</span>
+          </div>
+        </div>
+
+        <div class="space-y-6">
+          <div class="card p-5">
+            <h2 class="text-sm font-semibold mb-3">Rastrear patente</h2>
+            <form id="form-ruta" class="flex gap-2">
+              <input id="ruta-patente" placeholder="ABCD-12" class="input font-mono uppercase" required>
+              <button class="btn-primario">Rastrear</button>
+              <button type="button" id="ruta-limpiar" class="btn-secundario" title="Limpiar">✕</button>
+            </form>
+            <p class="text-xs text-muted mt-2">Recorrido de los últimos 7 días en las cámaras de su alcance. Consulta auditada.</p>
+            <div id="ruta-resultado" class="mt-3 max-h-96 overflow-y-auto"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2 class="text-sm font-semibold">Alertas de la red</h2><span class="text-xs text-muted">2 h · toque para rastrear</span></div>
+            <ul id="mapa-alertas" class="px-5 py-2 divide-y divide-slate-100 max-h-72 overflow-y-auto"></ul>
+          </div>
+          <div class="card p-5"><h2 class="text-sm font-semibold mb-3">Cámara seleccionada</h2><div id="mapa-detalle"></div></div>
+          <div class="card p-5"><h2 class="text-sm font-semibold mb-2">Cobertura por región</h2><div id="mapa-regiones" class="divide-y divide-slate-100"></div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============================== HISTORIAL -->
     <section id="tab-historial" class="panel hidden space-y-4">
       <form id="form-historial" class="card p-5 grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
@@ -158,7 +205,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
             <thead><tr class="thead">
-              <th class="th">ID</th><th class="th">Nombre</th><th class="th">Ubicación</th><th class="th">Estado</th>
+              <th class="th">ID</th><th class="th">Nombre</th><th class="th">Comuna</th><th class="th">Enlace / energía</th><th class="th">Estado</th>
               <th class="th">Último contacto</th><th class="th solo-admin text-right">Acciones</th>
             </tr></thead>
             <tbody id="tabla-camaras" class="divide-y divide-slate-100"></tbody>
@@ -167,11 +214,24 @@
         </div>
       </div>
 
-      <form id="form-camara" class="card p-5 solo-admin grid md:grid-cols-4 gap-3 items-end">
-        <label><span class="kpi-label">ID</span><input id="c-id" required placeholder="CAM-EDGE-01" class="input font-mono uppercase"></label>
-        <label><span class="kpi-label">Nombre</span><input id="c-nombre" required placeholder="Acceso norte" class="input"></label>
-        <label><span class="kpi-label">Ubicación</span><input id="c-ubicacion" required placeholder="Pasaje Piloto - Linares" class="input"></label>
-        <button class="btn-primario">Registrar cámara</button>
+      <form id="form-camara" class="card p-5 solo-admin space-y-3">
+        <h2 class="text-sm font-semibold">Registrar cámara</h2>
+        <div class="grid md:grid-cols-3 gap-3">
+          <label><span class="kpi-label">ID</span><input id="c-id" required placeholder="CAM-EDGE-01" class="input font-mono uppercase"></label>
+          <label><span class="kpi-label">Nombre</span><input id="c-nombre" required placeholder="Acceso norte" class="input"></label>
+          <label><span class="kpi-label">Ubicación</span><input id="c-ubicacion" required placeholder="Pasaje Piloto" class="input"></label>
+          <label><span class="kpi-label">Región</span><select id="c-region" class="input"><option value="">—</option></select></label>
+          <label><span class="kpi-label">Comuna</span><input id="c-comuna" placeholder="Linares" class="input"></label>
+          <div class="grid grid-cols-2 gap-3">
+            <label><span class="kpi-label">Latitud</span><input id="c-lat" type="number" step="any" placeholder="-35.8467" class="input"></label>
+            <label><span class="kpi-label">Longitud</span><input id="c-lng" type="number" step="any" placeholder="-71.5931" class="input"></label>
+          </div>
+          <label><span class="kpi-label">Conectividad</span><select id="c-conectividad" class="input">
+            <option value="fibra">Fibra / cable</option><option value="4g">4G / LTE</option><option value="starlink">Starlink (satelital)</option><option value="radio">Radioenlace</option></select></label>
+          <label><span class="kpi-label">Energía</span><select id="c-energia" class="input"><option value="red">Red eléctrica</option><option value="solar">Solar + batería</option></select></label>
+          <div class="flex items-end"><button class="btn-primario w-full">Registrar cámara</button></div>
+        </div>
+        <p class="text-xs text-muted">Coordenadas: en Google Maps mantenga presionado el punto exacto y copie los números. Con ellas la cámara aparece en el mapa y se activa la detección de patentes clonadas.</p>
       </form>
     </section>
 
@@ -179,15 +239,44 @@
     <section id="tab-usuarios" class="panel hidden space-y-6">
       <div class="card overflow-x-auto">
         <table class="w-full text-sm">
-          <thead><tr class="thead"><th class="th">Usuario</th><th class="th">Rol</th><th class="th">Estado</th><th class="th">Creado</th><th class="th text-right">Acciones</th></tr></thead>
+          <thead><tr class="thead"><th class="th">Usuario</th><th class="th">Rol</th><th class="th">Alcance</th><th class="th">Estado</th><th class="th">Creado</th><th class="th text-right">Acciones</th></tr></thead>
           <tbody id="tabla-usuarios" class="divide-y divide-slate-100"></tbody>
         </table>
       </div>
-      <form id="form-usuario" class="card p-5 grid md:grid-cols-4 gap-3 items-end">
+      <form id="form-usuario" class="card p-5 grid md:grid-cols-5 gap-3 items-end">
         <label><span class="kpi-label">Usuario</span><input id="u-usuario" required class="input" placeholder="guardia1"></label>
         <label><span class="kpi-label">Contraseña (mín. 10)</span><input id="u-password" type="password" required minlength="10" class="input"></label>
         <label><span class="kpi-label">Rol</span><select id="u-rol" class="input"><option value="operador">Operador</option><option value="admin">Administrador</option></select></label>
+        <label><span class="kpi-label">Comuna (vacío = nacional)</span><input id="u-comuna" class="input" placeholder="Linares"></label>
         <button class="btn-primario">Crear usuario</button>
+      </form>
+    </section>
+
+    <!-- ============================== RED NACIONAL -->
+    <section id="tab-red" class="panel hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="text-sm font-semibold mb-1">Conexión de este servidor</h2>
+        <p id="red-estado" class="text-sm text-muted"></p>
+      </div>
+      <div id="clave-nodo" class="hidden card p-5 border-amber-300 bg-amber-50">
+        <h3 class="text-sm font-semibold text-amber-900">Clave del nodo <span id="clave-nodo-id"></span>: cópiela ahora, no se volverá a mostrar</h3>
+        <code id="clave-nodo-valor" class="block mt-3 bg-white border border-amber-200 rounded px-3 py-2 text-xs font-mono break-all"></code>
+        <p class="text-xs text-amber-900 mt-3">En el servidor del municipio, archivo <code>.env</code>: <code>HUB_URL=&lt;dirección de este servidor&gt;</code> y <code>HUB_NODE_KEY=&lt;esta clave&gt;</code></p>
+      </div>
+      <div class="card overflow-x-auto">
+        <div class="card-head"><h2 class="text-sm font-semibold">Nodos comunales federados</h2><span class="text-xs text-muted">Cada municipio guarda sus datos; aquí solo llegan sus alertas</span></div>
+        <table class="w-full text-sm">
+          <thead><tr class="thead"><th class="th">ID</th><th class="th">Nombre</th><th class="th">Comuna</th><th class="th">Estado</th><th class="th">Último contacto</th><th class="th text-right">Acciones</th></tr></thead>
+          <tbody id="tabla-nodos" class="divide-y divide-slate-100"></tbody>
+        </table>
+        <p id="nodos-vacio" class="hidden px-5 py-8 text-center text-sm text-muted">Aún no hay municipios conectados. Esto es opcional: el sistema funciona perfecto como servidor único.</p>
+      </div>
+      <form id="form-nodo" class="card p-5 grid md:grid-cols-5 gap-3 items-end">
+        <label><span class="kpi-label">ID del nodo</span><input id="n-id" required placeholder="MUNI-LINARES" class="input font-mono uppercase"></label>
+        <label><span class="kpi-label">Nombre</span><input id="n-nombre" required placeholder="Municipalidad de Linares" class="input"></label>
+        <label><span class="kpi-label">Región</span><select id="n-region" class="input"><option value="">—</option></select></label>
+        <label><span class="kpi-label">Comuna</span><input id="n-comuna" placeholder="Linares" class="input"></label>
+        <button class="btn-primario">Conectar municipio</button>
       </form>
     </section>
 
@@ -215,6 +304,7 @@
 
   <div id="toast" class="hidden fixed bottom-4 right-4 z-50 rounded-lg px-4 py-3 text-sm shadow-lg"></div>
 
+  <script src="/mapa.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

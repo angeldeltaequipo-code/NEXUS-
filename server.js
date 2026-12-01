@@ -14,6 +14,8 @@ const { analizar, normalizar } = require('./lib/plates');
 const { crearNotificador } = require('./lib/notify');
 const retencion = require('./lib/retention');
 const respaldo = require('./lib/backup');
+const geo = require('./lib/geo');
+const { crearFederacion } = require('./lib/federacion');
 const { version } = require('./package.json');
 
 function crearApp(cfg, log = console) {
@@ -21,6 +23,7 @@ function crearApp(cfg, log = console) {
   fs.mkdirSync(cfg.fotosDir, { recursive: true });
   const auth = crearAuth(db, cfg);
   const notificador = crearNotificador(cfg, log);
+  const federacion = crearFederacion(cfg, db, log);
 
   // Primer arranque: crear administrador si no hay usuarios
   if (db.prepare('SELECT COUNT(*) n FROM usuarios').get().n === 0) {
@@ -81,7 +84,7 @@ function crearApp(cfg, log = console) {
     req.usuario = u;
     auditar(req, 'LOGIN');
     res.set('Set-Cookie', auth.cookieHeader(token, expira, req.secure));
-    res.json({ usuario: u.usuario, rol: u.rol });
+    res.json({ usuario: u.usuario, rol: u.rol, comuna: u.comuna || null });
   });
 
   app.post('/api/logout', (req, res) => {
@@ -98,7 +101,69 @@ function crearApp(cfg, log = console) {
     return `${(n <= 1 ? n * 100 : n).toFixed(1)}%`;
   };
 
-  /** POST /api/alerta — Ingesta lectura OCR, cruza hotlist, registra evento */
+  /** Hora de captura enviada por el edge (cola offline): solo últimas 24 h, nunca futura */
+  const horaCaptura = (valor) => {
+    const cap = Date.parse(valor);
+    const ahora = Date.now();
+    return !isNaN(cap) && cap <= ahora + 60e3 && cap >= ahora - 24 * 3600e3
+      ? new Date(Math.min(cap, ahora)).toISOString() : new Date(ahora).toISOString();
+  };
+
+  /**
+   * Flujo único de una lectura (local o recibida de un nodo federado):
+   * cruce con hotlist → detección de clonación → registro → aviso → reenvío al hub.
+   */
+  function procesarLectura({ patente, lecturaCruda, confianza, ts, cam, nodo = null, alertaNodo = null }) {
+    const hit = db.prepare("SELECT * FROM hotlist WHERE patente = ? AND (vence IS NULL OR vence >= date('now'))").get(patente);
+
+    // Clonación: misma patente en otro lugar, imposible de alcanzar en ese tiempo
+    let clon = null, clonRef = null;
+    if (geo.coordValida(cam.lat, cam.lng)) {
+      const ventana = geo.VENTANA_H * 3600e3, t = Date.parse(ts);
+      const previas = db.prepare(`SELECT * FROM eventos WHERE patente = ? AND lat IS NOT NULL
+        AND timestamp BETWEEN ? AND ? ORDER BY timestamp DESC LIMIT 50`)
+        .all(patente, new Date(t - ventana).toISOString(), new Date(t + ventana).toISOString());
+      for (const prev of previas) {
+        const r = geo.evaluarClonacion(prev, { lat: cam.lat, lng: cam.lng, timestamp: ts });
+        if (r && (!clon || r.kmh > clon.kmh)) { clon = r; clonRef = prev; }
+      }
+    }
+
+    let estado = 'ACCESO AUTORIZADO', nivel = null, tipo = null, motivo = null;
+    if (hit) {
+      estado = `LISTA NEGRA: ${hit.motivo}`; nivel = hit.nivel; tipo = 'HOTLIST'; motivo = hit.motivo;
+    } else if (alertaNodo && ['CRITICA', 'PRECAUCION'].includes(alertaNodo.nivel)) {
+      estado = String(alertaNodo.estado || 'ALERTA DE RED').slice(0, 200); nivel = alertaNodo.nivel;
+      tipo = alertaNodo.tipo_alerta === 'CLONACION' ? 'CLONACION' : 'HOTLIST';
+      motivo = estado.replace(/^[^:]+:\s*/, '');
+    } else if (clon) {
+      const lugar = clonRef.comuna || clonRef.pasaje || 'otra cámara';
+      motivo = `vista en ${lugar} hace ${clon.minutos} min, a ${clon.km} km (~${clon.kmh} km/h)`;
+      estado = `POSIBLE CLONACIÓN: ${motivo}`; nivel = 'CRITICA'; tipo = 'CLONACION';
+    }
+
+    const info = db.prepare(`
+      INSERT INTO eventos (pasaje, patente, estado, nivel, confianza, camara, timestamp, lectura_cruda,
+                           region, comuna, lat, lng, tipo_alerta, nodo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(cam.ubicacion, patente, estado, nivel, confianza, cam.id, ts, lecturaCruda || null,
+      cam.region || null, cam.comuna || null, cam.lat ?? null, cam.lng ?? null, tipo, nodo);
+
+    if (nivel) {
+      notificador.alerta({ patente, motivo: tipo === 'CLONACION' ? `Posible clonación: ${motivo}` : motivo,
+        nivel, camara: cam.id, ubicacion: [cam.ubicacion, cam.comuna].filter(Boolean).join(', '), timestamp: ts });
+      // Solo alertas generadas aquí suben al hub (evita bucles). Nunca lecturas normales.
+      if (!nodo && federacion.activo) {
+        federacion.enviarAlerta({
+          patente, estado, nivel, tipo_alerta: tipo, confianza, timestamp: ts,
+          camara: { id: cam.id, nombre: cam.nombre, ubicacion: cam.ubicacion, region: cam.region, comuna: cam.comuna, lat: cam.lat, lng: cam.lng },
+        });
+      }
+    }
+    return { id: info.lastInsertRowid, estado, nivel, tipo, alerta: Boolean(nivel) };
+  }
+
+  /** POST /api/alerta — Ingesta lectura OCR de una cámara de este servidor */
   app.post('/api/alerta', auth.requiereCamara, (req, res) => {
     const body = req.body || {};
     const lectura = typeof body.patente === 'string' ? body.patente : '';
@@ -106,36 +171,60 @@ function crearApp(cfg, log = console) {
     if (!a) {
       return res.status(422).json({ error: 'Parámetro "patente" faltante o no corresponde a una patente chilena', lectura });
     }
-    const patente = a.patente;
-    const hit = db.prepare(`
-      SELECT * FROM hotlist WHERE patente = ? AND (vence IS NULL OR vence >= date('now'))
-    `).get(patente);
-    const estado = hit ? `LISTA NEGRA: ${hit.motivo}` : 'ACCESO AUTORIZADO';
-    // Hora de captura del nodo edge (lecturas reenviadas desde su cola offline);
-    // se acepta solo si está dentro de las últimas 24 h y no en el futuro.
-    const cap = Date.parse(body.capturado);
-    const ahora = Date.now();
-    const ts = !isNaN(cap) && cap <= ahora + 60e3 && cap >= ahora - 24 * 3600e3
-      ? new Date(Math.min(cap, ahora)).toISOString() : new Date(ahora).toISOString();
-    const pasaje = req.camara.ubicacion;
-
-    const info = db.prepare(`
-      INSERT INTO eventos (pasaje, patente, estado, nivel, confianza, camara, timestamp, lectura_cruda)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(pasaje, patente, estado, hit ? hit.nivel : null, formatoConfianza(body.confianza),
-      req.camara.id, ts, lectura.slice(0, 32));
-
-    if (hit) {
-      notificador.alerta({ patente, motivo: hit.motivo, nivel: hit.nivel, camara: req.camara.id, ubicacion: pasaje, timestamp: ts });
-    }
-    res.status(201).json({
-      id: info.lastInsertRowid, patente, estado, alerta: Boolean(hit),
-      nivel: hit ? hit.nivel : null, corregida: a.corregida,
+    const r = procesarLectura({
+      patente: a.patente, lecturaCruda: lectura.slice(0, 32), confianza: formatoConfianza(body.confianza),
+      ts: horaCaptura(body.capturado), cam: req.camara,
     });
+    res.status(201).json({ id: r.id, patente: a.patente, estado: r.estado, alerta: r.alerta, nivel: r.nivel, tipo: r.tipo, corregida: a.corregida });
   });
 
+  /** Latido de la cámara, con telemetría opcional del nodo (batería, solar, enlace Starlink…) */
+  const CAMPOS_TELEMETRIA = {
+    bateria_pct: [0, 100], solar_w: [0, 5000], consumo_w: [0, 5000], latencia_ms: [0, 60000],
+    bajada_mbps: [0, 10000], subida_mbps: [0, 10000], temp_c: [-50, 120], cpu_pct: [0, 100], disco_pct: [0, 100],
+  };
   app.post('/api/heartbeat', auth.requiereCamara, (req, res) => {
+    const t = (req.body && req.body.telemetria) || null;
+    if (t && typeof t === 'object') {
+      const limpia = {};
+      for (const [k, [min, max]] of Object.entries(CAMPOS_TELEMETRIA)) {
+        const v = Number(t[k]);
+        if (t[k] != null && Number.isFinite(v) && v >= min && v <= max) limpia[k] = Math.round(v * 10) / 10;
+      }
+      if (typeof t.enlace === 'string') limpia.enlace = t.enlace.slice(0, 20);
+      if (typeof t.cargando === 'boolean') limpia.cargando = t.cargando;
+      db.prepare('UPDATE camaras SET telemetria = ?, telemetria_ts = ? WHERE id = ?')
+        .run(JSON.stringify(limpia), new Date().toISOString(), req.camara.id);
+    }
     res.json({ ok: true, camara: req.camara.id, hora: new Date().toISOString() });
+  });
+
+  // ======================================================== federación (hub)
+  /** Un nodo comunal reporta una alerta (solo alertas, nunca tránsito normal) */
+  app.post('/api/federacion/eventos', auth.requiereNodo, (req, res) => {
+    const b = req.body || {};
+    const a = analizar(typeof b.patente === 'string' ? b.patente : '', { corregirOCR: false });
+    if (!a || !['CRITICA', 'PRECAUCION'].includes(b.nivel)) return res.status(422).json({ error: 'Evento federado inválido' });
+    const c = b.camara || {};
+    const lat = Number(c.lat), lng = Number(c.lng);
+    const cam = {
+      id: `${req.nodo.id}/${String(c.id || 'CAM').slice(0, 32)}`, nombre: String(c.nombre || '').slice(0, 60),
+      ubicacion: String(c.ubicacion || req.nodo.nombre).slice(0, 80),
+      region: String(c.region || req.nodo.region || '').slice(0, 40) || null,
+      comuna: String(c.comuna || req.nodo.comuna || '').slice(0, 60) || null,
+      lat: geo.coordValida(lat, lng) ? lat : null, lng: geo.coordValida(lat, lng) ? lng : null,
+    };
+    const r = procesarLectura({
+      patente: a.patente, confianza: formatoConfianza(b.confianza), ts: horaCaptura(b.timestamp),
+      cam, nodo: req.nodo.id, alertaNodo: { estado: b.estado, nivel: b.nivel, tipo_alerta: b.tipo_alerta },
+    });
+    res.status(201).json({ id: r.id, estado: r.estado });
+  });
+
+  /** Hotlist nacional que los nodos descargan (solo encargos creados en este hub) */
+  app.get('/api/federacion/hotlist', auth.requiereNodo, (req, res) => {
+    res.json(db.prepare(`SELECT patente, motivo, nivel, vence FROM hotlist
+      WHERE origen = 'local' AND (vence IS NULL OR vence >= date('now'))`).all());
   });
 
   /** Foto de evidencia: solo para alertas, de la misma cámara, dentro de 10 min */
@@ -157,18 +246,28 @@ function crearApp(cfg, log = console) {
   // ========================================================= operadores
   const sesion = auth.requiereSesion();
   const soloAdmin = auth.requiereSesion('admin');
+  /** Administración de toda la red: admin sin comuna asignada */
+  const soloAdminNacional = (req, res, next) => soloAdmin(req, res, () => {
+    if (req.usuario.comuna) return res.status(403).json({ error: 'Requiere administrador de alcance nacional' });
+    next();
+  });
+  /** Usuarios asignados a una comuna solo ven datos de su comuna */
+  const alcance = (req, col = 'comuna') => (req.usuario.comuna
+    ? { sql: `${col} = ?`, args: [req.usuario.comuna] } : { sql: '1=1', args: [] });
 
   app.get('/api/yo', sesion, (req, res) => res.json(req.usuario));
 
   const filaEvento = (e) => ({
     id: e.id, pasaje: e.pasaje, patente: e.patente, estado: e.estado, nivel: e.nivel,
     confianza: e.confianza, camara: e.camara, timestamp: e.timestamp, foto: Boolean(e.foto),
+    region: e.region, comuna: e.comuna, lat: e.lat, lng: e.lng, tipo_alerta: e.tipo_alerta, nodo: e.nodo,
   });
 
   /** GET /api/eventos — Últimos 50 eventos (o desde un id) */
   app.get('/api/eventos', sesion, (req, res) => {
     const limite = Math.min(Number(req.query.limit) || 50, 200);
-    const rows = db.prepare('SELECT * FROM eventos ORDER BY id DESC LIMIT ?').all(limite);
+    const al = alcance(req);
+    const rows = db.prepare(`SELECT * FROM eventos WHERE ${al.sql} ORDER BY id DESC LIMIT ?`).all(...al.args, limite);
     res.json(rows.map(filaEvento));
   });
 
@@ -178,15 +277,17 @@ function crearApp(cfg, log = console) {
       SELECT COUNT(*) lecturas,
              SUM(CASE WHEN nivel IS NOT NULL THEN 1 ELSE 0 END) alertas,
              AVG(CAST(REPLACE(confianza, '%', '') AS REAL)) confianza
-      FROM eventos WHERE timestamp >= ?`).get(desde);
+      FROM eventos WHERE timestamp >= ? AND ${alcance(req).sql}`).get(desde, ...alcance(req).args);
     const hotlist = db.prepare("SELECT COUNT(*) n FROM hotlist WHERE vence IS NULL OR vence >= date('now')").get().n;
     const limiteOnline = new Date(Date.now() - cfg.camaraOfflineMin * 60e3).toISOString();
+    const al = alcance(req);
     const cams = db.prepare(`SELECT COUNT(*) total,
-      SUM(CASE WHEN ultimo_contacto >= ? THEN 1 ELSE 0 END) online FROM camaras WHERE activa = 1`).get(limiteOnline);
+      SUM(CASE WHEN ultimo_contacto >= ? THEN 1 ELSE 0 END) online FROM camaras WHERE activa = 1 AND ${al.sql}`).get(limiteOnline, ...al.args);
+    const comunas = db.prepare(`SELECT COUNT(DISTINCT comuna) n FROM camaras WHERE activa = 1 AND comuna IS NOT NULL AND ${al.sql}`).get(...al.args).n;
     res.json({
       lecturas24h: r.lecturas || 0, alertas24h: r.alertas || 0,
       confianzaPromedio: r.confianza ? Number(r.confianza.toFixed(1)) : null,
-      hotlist, camarasOnline: cams.online || 0, camarasTotal: cams.total || 0,
+      hotlist, camarasOnline: cams.online || 0, camarasTotal: cams.total || 0, comunas,
     });
   });
 
@@ -221,8 +322,9 @@ function crearApp(cfg, log = console) {
   });
 
   // ---- historial (acceso a datos personales: siempre auditado)
-  function consultarHistorial(q) {
-    const where = [], args = [];
+  function consultarHistorial(q, req) {
+    const al = alcance(req);
+    const where = [al.sql], args = [...al.args];
     if (q.patente) {
       const p = normalizar(q.patente);
       if (p) { where.push('patente = ?'); args.push(p); }
@@ -233,6 +335,7 @@ function crearApp(cfg, log = console) {
       where.push('timestamp < ?'); args.push(h.toISOString());
     }
     if (q.camara) { where.push('camara = ?'); args.push(String(q.camara)); }
+    if (q.region) { where.push('region = ?'); args.push(String(q.region)); }
     if (q.solo_alertas === '1' || q.solo_alertas === 'true') where.push('nivel IS NOT NULL');
     const limite = Math.min(Number(q.limit) || 500, 5000);
     const sql = `SELECT * FROM eventos ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
@@ -240,13 +343,13 @@ function crearApp(cfg, log = console) {
   }
 
   app.get('/api/historial', sesion, (req, res) => {
-    const filas = consultarHistorial(req.query);
+    const filas = consultarHistorial(req.query, req);
     auditar(req, 'HISTORIAL_CONSULTA', { ...req.query, resultados: filas.length });
     res.json(filas.map(filaEvento));
   });
 
   app.get('/api/historial.csv', sesion, (req, res) => {
-    const filas = consultarHistorial(req.query);
+    const filas = consultarHistorial(req.query, req);
     auditar(req, 'HISTORIAL_EXPORTAR', { ...req.query, resultados: filas.length });
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const csv = ['id,fecha_hora_local,patente,estado,nivel,confianza,camara,ubicacion']
@@ -258,7 +361,7 @@ function crearApp(cfg, log = console) {
   });
 
   /** Derecho de supresión (Ley 21.719): borra todos los registros de una patente */
-  app.delete('/api/historial', soloAdmin, (req, res) => {
+  app.delete('/api/historial', soloAdminNacional, (req, res) => {
     const patente = normalizar(req.query.patente);
     if (!patente) return res.status(400).json({ error: 'Indique la patente a suprimir' });
     const fotos = db.prepare('SELECT foto FROM eventos WHERE patente = ? AND foto IS NOT NULL').all(patente);
@@ -277,24 +380,73 @@ function crearApp(cfg, log = console) {
   });
 
   // ---- cámaras
+  const limiteOnline = () => new Date(Date.now() - cfg.camaraOfflineMin * 60e3).toISOString();
+  const filaCamara = (c) => {
+    let tel = null;
+    try { tel = c.telemetria ? JSON.parse(c.telemetria) : null; } catch { tel = null; }
+    const online = Boolean(c.activa && c.ultimo_contacto && c.ultimo_contacto >= limiteOnline());
+    return {
+      id: c.id, nombre: c.nombre, ubicacion: c.ubicacion, activa: Boolean(c.activa), online,
+      ultimo_contacto: c.ultimo_contacto, creada: c.creada, region: c.region, comuna: c.comuna,
+      lat: c.lat, lng: c.lng, conectividad: c.conectividad, energia: c.energia,
+      telemetria: tel, telemetria_ts: c.telemetria_ts,
+      bateria_baja: Boolean(tel && tel.bateria_pct != null && tel.bateria_pct < cfg.bateriaMinima),
+    };
+  };
+
+  /** Valida y normaliza los campos geográficos/técnicos de una cámara */
+  function leerGeo(body, req) {
+    const g = {};
+    const lat = body.lat === '' || body.lat == null ? null : Number(body.lat);
+    const lng = body.lng === '' || body.lng == null ? null : Number(body.lng);
+    if (lat != null || lng != null) {
+      if (!geo.coordValida(lat, lng)) throw new Error('Coordenadas fuera de Chile (lat entre -17 y -56, lng entre -66 y -110)');
+      g.lat = lat; g.lng = lng;
+    }
+    if (body.region) {
+      if (!geo.REGIONES.includes(body.region)) throw new Error('Región inválida');
+      g.region = body.region;
+    }
+    if (typeof body.comuna === 'string' && body.comuna.trim()) g.comuna = body.comuna.trim().slice(0, 60);
+    if (req.usuario.comuna) g.comuna = req.usuario.comuna; // admin comunal: siempre su comuna
+    if (body.conectividad) {
+      if (!geo.CONECTIVIDADES.includes(body.conectividad)) throw new Error('Conectividad inválida');
+      g.conectividad = body.conectividad;
+    }
+    if (body.energia) {
+      if (!geo.ENERGIAS.includes(body.energia)) throw new Error('Energía inválida');
+      g.energia = body.energia;
+    }
+    return g;
+  }
+
   app.get('/api/camaras', sesion, (req, res) => {
-    const limiteOnline = new Date(Date.now() - cfg.camaraOfflineMin * 60e3).toISOString();
-    const rows = db.prepare('SELECT id, nombre, ubicacion, activa, ultimo_contacto, creada FROM camaras ORDER BY id').all();
-    res.json(rows.map((c) => ({ ...c, activa: Boolean(c.activa), online: Boolean(c.activa && c.ultimo_contacto && c.ultimo_contacto >= limiteOnline) })));
+    const al = alcance(req);
+    res.json(db.prepare(`SELECT * FROM camaras WHERE ${al.sql} ORDER BY region, comuna, id`).all(...al.args).map(filaCamara));
   });
 
   app.post('/api/camaras', soloAdmin, (req, res) => {
     const { id, nombre, ubicacion } = req.body || {};
     try {
-      const apiKey = auth.crearCamara(String(id || '').toUpperCase().trim(), nombre, ubicacion);
-      auditar(req, 'CAMARA_CREAR', { id, nombre, ubicacion });
+      const g = leerGeo(req.body || {}, req);
+      const apiKey = auth.crearCamara(String(id || '').toUpperCase().trim(), nombre, ubicacion, g);
+      auditar(req, 'CAMARA_CREAR', { id, nombre, ubicacion, ...g });
       res.status(201).json({ id: String(id).toUpperCase().trim(), apiKey });
     } catch (e) {
       res.status(400).json({ error: /UNIQUE/.test(e.message) ? 'Ya existe una cámara con ese ID' : e.message });
     }
   });
 
+  /** Una cámara solo la administra un admin nacional o el admin de su comuna */
+  const camaraDeAlcance = (req, id) => {
+    const c = db.prepare('SELECT * FROM camaras WHERE id = ?').get(id);
+    if (!c) return null;
+    if (req.usuario.comuna && c.comuna !== req.usuario.comuna) return null;
+    return c;
+  };
+
   app.post('/api/camaras/:id/rotar', soloAdmin, (req, res) => {
+    if (!camaraDeAlcance(req, req.params.id)) return res.status(404).json({ error: 'Cámara no encontrada' });
     const apiKey = auth.rotarClave(req.params.id);
     if (!apiKey) return res.status(404).json({ error: 'Cámara no encontrada' });
     auditar(req, 'CAMARA_ROTAR_CLAVE', { id: req.params.id });
@@ -302,32 +454,76 @@ function crearApp(cfg, log = console) {
   });
 
   app.patch('/api/camaras/:id', soloAdmin, (req, res) => {
-    const activa = req.body && typeof req.body.activa === 'boolean' ? (req.body.activa ? 1 : 0) : null;
-    if (activa === null) return res.status(400).json({ error: 'Se espera { activa: true|false }' });
-    const r = db.prepare('UPDATE camaras SET activa = ? WHERE id = ?').run(activa, req.params.id);
-    if (!r.changes) return res.status(404).json({ error: 'Cámara no encontrada' });
-    auditar(req, activa ? 'CAMARA_ACTIVAR' : 'CAMARA_DESACTIVAR', { id: req.params.id });
-    res.json({ ok: true });
+    const c = camaraDeAlcance(req, req.params.id);
+    if (!c) return res.status(404).json({ error: 'Cámara no encontrada' });
+    const b = req.body || {};
+    try {
+      const g = leerGeo(b, req);
+      const campos = { ...g };
+      if (typeof b.activa === 'boolean') campos.activa = b.activa ? 1 : 0;
+      if (typeof b.nombre === 'string' && b.nombre.trim()) campos.nombre = b.nombre.trim().slice(0, 60);
+      if (typeof b.ubicacion === 'string' && b.ubicacion.trim()) campos.ubicacion = b.ubicacion.trim().slice(0, 80);
+      const keys = Object.keys(campos);
+      if (!keys.length) return res.status(400).json({ error: 'Nada que actualizar' });
+      db.prepare(`UPDATE camaras SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => campos[k]), c.id);
+      auditar(req, 'CAMARA_ACTUALIZAR', { id: c.id, ...campos });
+      res.json({ ok: true });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  // ---- mapa y rastreo
+  /** Mapa: cámaras con coordenadas y alertas recientes (por defecto últimas 2 h) */
+  app.get('/api/mapa', sesion, (req, res) => {
+    const al = alcance(req);
+    const horas = Math.min(Math.max(Number(req.query.horas) || 2, 0.1), 72);
+    const desde = new Date(Date.now() - horas * 3600e3).toISOString();
+    const camaras = db.prepare(`SELECT * FROM camaras WHERE lat IS NOT NULL AND ${al.sql}`).all(...al.args).map(filaCamara);
+    const alertas = db.prepare(`SELECT * FROM eventos WHERE nivel IS NOT NULL AND lat IS NOT NULL AND timestamp >= ? AND ${al.sql}
+      ORDER BY timestamp DESC LIMIT 300`).all(desde, ...al.args).map(filaEvento);
+    const porRegion = db.prepare(`SELECT COALESCE(region, 'Sin región') region, COUNT(*) camaras,
+      SUM(CASE WHEN ultimo_contacto >= ? AND activa = 1 THEN 1 ELSE 0 END) online
+      FROM camaras WHERE ${al.sql} GROUP BY 1 ORDER BY 1`).all(limiteOnline(), ...al.args);
+    res.json({ camaras, alertas, porRegion });
+  });
+
+  /** Rastreo: recorrido de una patente, con distancias, velocidades y tramos imposibles */
+  app.get('/api/ruta', sesion, (req, res) => {
+    const patente = normalizar(req.query.patente);
+    if (!patente) return res.status(400).json({ error: 'Indique una patente' });
+    const al = alcance(req);
+    const dias = Math.min(Math.max(Number(req.query.dias) || 7, 1), 30);
+    const desde = new Date(Date.now() - dias * 86400e3).toISOString();
+    const puntos = db.prepare(`SELECT * FROM eventos WHERE patente = ? AND timestamp >= ? AND ${al.sql}
+      ORDER BY timestamp ASC LIMIT 1000`).all(patente, desde, ...al.args).map(filaEvento);
+    const hot = db.prepare('SELECT motivo, nivel, origen FROM hotlist WHERE patente = ?').get(patente) || null;
+    auditar(req, 'RASTREO_PATENTE', { patente, dias, puntos: puntos.length });
+    const segmentos = geo.segmentosRuta(puntos);
+    res.json({
+      patente, hotlist: hot, puntos, segmentos,
+      comunas: [...new Set(puntos.map((p) => p.comuna).filter(Boolean))],
+      kmTotal: Math.round(segmentos.reduce((s, x) => s + x.km, 0)),
+      clonacionSospechada: segmentos.some((x) => x.imposible),
+    });
   });
 
   // ---- usuarios
-  app.get('/api/usuarios', soloAdmin, (req, res) => {
-    res.json(db.prepare('SELECT id, usuario, rol, activo, creado FROM usuarios ORDER BY id').all()
+  app.get('/api/usuarios', soloAdminNacional, (req, res) => {
+    res.json(db.prepare('SELECT id, usuario, rol, comuna, activo, creado FROM usuarios ORDER BY id').all()
       .map((u) => ({ ...u, activo: Boolean(u.activo) })));
   });
 
-  app.post('/api/usuarios', soloAdmin, (req, res) => {
-    const { usuario, password, rol } = req.body || {};
+  app.post('/api/usuarios', soloAdminNacional, (req, res) => {
+    const { usuario, password, rol, comuna } = req.body || {};
     try {
-      auth.crearUsuario(usuario, password, rol || 'operador');
-      auditar(req, 'USUARIO_CREAR', { usuario, rol: rol || 'operador' });
+      auth.crearUsuario(usuario, password, rol || 'operador', comuna);
+      auditar(req, 'USUARIO_CREAR', { usuario, rol: rol || 'operador', comuna: comuna || 'nacional' });
       res.status(201).json({ ok: true });
     } catch (e) {
       res.status(400).json({ error: /UNIQUE/.test(e.message) ? 'Ese usuario ya existe' : e.message });
     }
   });
 
-  app.patch('/api/usuarios/:id', soloAdmin, (req, res) => {
+  app.patch('/api/usuarios/:id', soloAdminNacional, (req, res) => {
     const id = Number(req.params.id);
     const u = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id);
     if (!u) return res.status(404).json({ error: 'Usuario no encontrado' });
@@ -353,15 +549,45 @@ function crearApp(cfg, log = console) {
     res.json({ ok: true });
   });
 
-  app.get('/api/auditoria', soloAdmin, (req, res) => {
+  app.get('/api/auditoria', soloAdminNacional, (req, res) => {
     const limite = Math.min(Number(req.query.limit) || 200, 2000);
     res.json(db.prepare('SELECT * FROM auditoria ORDER BY id DESC LIMIT ?').all(limite));
+  });
+
+  // ---- red nacional: nodos comunales federados a este hub
+  app.get('/api/nodos', soloAdminNacional, (req, res) => {
+    const limite = new Date(Date.now() - 10 * 60e3).toISOString();
+    res.json(db.prepare('SELECT id, nombre, region, comuna, activo, ultimo_contacto, creado FROM nodos ORDER BY id').all()
+      .map((n) => ({ ...n, activo: Boolean(n.activo), online: Boolean(n.activo && n.ultimo_contacto >= limite) })));
+  });
+
+  app.post('/api/nodos', soloAdminNacional, (req, res) => {
+    const { id, nombre, region, comuna } = req.body || {};
+    try {
+      if (region && !geo.REGIONES.includes(region)) throw new Error('Región inválida');
+      const nid = String(id || '').toUpperCase().trim();
+      const apiKey = auth.crearNodo(nid, nombre, region, comuna);
+      auditar(req, 'NODO_CREAR', { id: nid, nombre, region, comuna });
+      res.status(201).json({ id: nid, apiKey });
+    } catch (e) {
+      res.status(400).json({ error: /UNIQUE/.test(e.message) ? 'Ya existe un nodo con ese ID' : e.message });
+    }
+  });
+
+  app.patch('/api/nodos/:id', soloAdminNacional, (req, res) => {
+    if (typeof (req.body || {}).activo !== 'boolean') return res.status(400).json({ error: 'Se espera { activo: true|false }' });
+    const r = db.prepare('UPDATE nodos SET activo = ? WHERE id = ?').run(req.body.activo ? 1 : 0, req.params.id);
+    if (!r.changes) return res.status(404).json({ error: 'Nodo no encontrado' });
+    auditar(req, req.body.activo ? 'NODO_ACTIVAR' : 'NODO_DESACTIVAR', { id: req.params.id });
+    res.json({ ok: true });
   });
 
   app.get('/api/config', sesion, (req, res) => {
     res.json({
       retencionDias: cfg.retentionDays, retencionAlertasDias: cfg.alertRetentionDays,
       telegram: Boolean(cfg.telegramToken && cfg.telegramChatId), zonaHoraria: cfg.timezone, version,
+      nodo: cfg.nodoNombre, regiones: geo.REGIONES, conectividades: geo.CONECTIVIDADES, energias: geo.ENERGIAS,
+      federacion: federacion.info(), bateriaMinima: cfg.bateriaMinima,
     });
   });
 
@@ -374,13 +600,14 @@ function crearApp(cfg, log = console) {
     res.status(500).json({ error: 'Error interno' });
   });
 
-  return { app, db, auth };
+  return { app, db, auth, federacion };
 }
 
 if (require.main === module) {
   const cfg = leerConfig();
-  const { app, db } = crearApp(cfg);
+  const { app, db, federacion } = crearApp(cfg);
   retencion.programar(db, cfg, console);
+  federacion.programar();
   respaldo.programar(db, cfg, console);
   const server = app.listen(cfg.port, cfg.host, () => {
     console.log(`[NEXUS-LPR] v${version} operativo en http://${cfg.host}:${cfg.port}`);

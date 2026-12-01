@@ -54,7 +54,7 @@ function cerrarModal() {
 function badgeEstado(e) {
   if (!e.nivel) return '<span class="badge-ok"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>ACCESO AUTORIZADO</span>';
   const cls = e.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion';
-  return `<span class="${cls}">${esc(e.estado)}</span>`;
+  return `<span class="${cls} max-w-[15rem]" title="${esc(e.estado)}"><span class="truncate min-w-0">${esc(e.estado)}</span></span>`;
 }
 const badgeNivel = (n) => (n === 'CRITICA' ? '<span class="badge-alerta">CRÍTICA</span>' : '<span class="badge-precaucion">PRECAUCIÓN</span>');
 
@@ -206,6 +206,7 @@ $('btn-suprimir').addEventListener('click', async () => {
 $('btn-csv').addEventListener('click', () => { location.href = `/api/historial.csv?${paramsHistorial()}`; });
 
 // --------------------------------------------------------------- CÁMARAS
+const ETIQ_CON = { fibra: 'Fibra', '4g': '4G', starlink: 'Starlink', radio: 'Radio' };
 async function cargarCamaras() {
   const camaras = await api('/api/camaras');
   $('camaras-vacio').classList.toggle('hidden', camaras.length > 0);
@@ -213,7 +214,8 @@ async function cargarCamaras() {
   $('tabla-camaras').innerHTML = camaras.map((c) => `
     <tr class="hover:bg-slate-50">
       <td class="td font-mono font-semibold">${esc(c.id)}</td><td class="td">${esc(c.nombre)}</td>
-      <td class="td text-muted">${esc(c.ubicacion)}</td>
+      <td class="td text-muted">${esc(c.comuna || c.ubicacion)}${c.region ? `<span class="block text-xs">${esc(c.region)}</span>` : ''}</td>
+      <td class="td text-xs whitespace-nowrap">${esc(ETIQ_CON[c.conectividad] || c.conectividad)} · ${c.energia === 'solar' ? 'Solar' : 'Red'}${c.telemetria && c.telemetria.bateria_pct != null ? ` · <span class="${c.bateria_baja ? 'text-amber-600 font-semibold' : ''}">${c.telemetria.bateria_pct}%</span>` : ''}${c.lat == null ? ' · <span class="text-amber-600">sin coordenadas</span>' : ''}</td>
       <td class="td">${!c.activa ? '<span class="badge-gris">DESACTIVADA</span>' : c.online ? '<span class="badge-ok">EN LÍNEA</span>' : '<span class="badge-alerta">SIN SEÑAL</span>'}</td>
       <td class="td text-muted text-xs">${haceCuanto(c.ultimo_contacto)}</td>
       ${admin ? `<td class="td text-right whitespace-nowrap">
@@ -237,7 +239,11 @@ $('btn-copiar').addEventListener('click', async () => {
 $('form-camara').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try {
-    const r = await api('/api/camaras', { method: 'POST', body: { id: $('c-id').value, nombre: $('c-nombre').value, ubicacion: $('c-ubicacion').value } });
+    const r = await api('/api/camaras', { method: 'POST', body: {
+      id: $('c-id').value, nombre: $('c-nombre').value, ubicacion: $('c-ubicacion').value,
+      region: $('c-region').value, comuna: $('c-comuna').value, lat: $('c-lat').value, lng: $('c-lng').value,
+      conectividad: $('c-conectividad').value, energia: $('c-energia').value,
+    } });
     ev.target.reset(); mostrarClave(r.id, r.apiKey); cargarCamaras();
   } catch (e) { toast(e.message, 'error'); }
 });
@@ -262,6 +268,7 @@ async function cargarUsuarios() {
     <tr class="hover:bg-slate-50">
       <td class="td font-medium">${esc(u.usuario)}</td>
       <td class="td">${u.rol === 'admin' ? '<span class="badge-precaucion">ADMIN</span>' : '<span class="badge-gris">OPERADOR</span>'}</td>
+      <td class="td text-sm">${u.comuna ? esc(u.comuna) : '<span class="text-muted">Nacional</span>'}</td>
       <td class="td">${u.activo ? '<span class="badge-ok">ACTIVO</span>' : '<span class="badge-gris">INACTIVO</span>'}</td>
       <td class="td text-muted text-xs">${fechaHora(u.creado)}</td>
       <td class="td text-right">${u.id !== yo.id ? `<button class="btn-mini" data-toggle-user="${u.id}" data-activo="${u.activo}">${u.activo ? 'Desactivar' : 'Activar'}</button>` : '<span class="text-xs text-muted">(usted)</span>'}</td>
@@ -270,7 +277,7 @@ async function cargarUsuarios() {
 $('form-usuario').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try {
-    await api('/api/usuarios', { method: 'POST', body: { usuario: $('u-usuario').value.trim(), password: $('u-password').value, rol: $('u-rol').value } });
+    await api('/api/usuarios', { method: 'POST', body: { usuario: $('u-usuario').value.trim(), password: $('u-password').value, rol: $('u-rol').value, comuna: $('u-comuna').value.trim() || null } });
     ev.target.reset(); toast('Usuario creado'); cargarUsuarios();
   } catch (e) { toast(e.message, 'error'); }
 });
@@ -278,6 +285,41 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-toggle-user]');
   if (!t) return;
   try { await api(`/api/usuarios/${t.dataset.toggleUser}`, { method: 'PATCH', body: { activo: t.dataset.activo !== 'true' } }); cargarUsuarios(); }
+  catch (e) { toast(e.message, 'error'); }
+});
+
+// ---------------------------------------------------------- RED NACIONAL
+async function cargarRed() {
+  const [c, nodos] = await Promise.all([api('/api/config'), api('/api/nodos')]);
+  const f = c.federacion;
+  $('red-estado').innerHTML = f.hub
+    ? `Este servidor es un <b>nodo comunal</b> conectado al hub <span class="font-mono">${esc(f.hub)}</span>.
+       Encargos nacionales recibidos: <b>${f.hotlistNacional}</b> · alertas pendientes de envío: <b>${f.pendientes}</b>
+       ${f.ultimaSync ? ` · última sincronización ${haceCuanto(f.ultimaSync)}` : ''}${f.error ? ` · <span class="text-red-700">${esc(f.error)}</span>` : ''}`
+    : `Este servidor funciona como <b>servidor principal</b>${nodos.length ? ` de una red de ${nodos.length} municipio(s)` : ''}. Los encargos que registre aquí se comparten con todos los municipios conectados, y sus alertas llegan a este panel.`;
+  $('nodos-vacio').classList.toggle('hidden', nodos.length > 0);
+  $('tabla-nodos').innerHTML = nodos.map((n) => `
+    <tr class="hover:bg-slate-50">
+      <td class="td font-mono font-semibold">${esc(n.id)}</td><td class="td">${esc(n.nombre)}</td>
+      <td class="td text-muted">${esc([n.comuna, n.region].filter(Boolean).join(', '))}</td>
+      <td class="td">${!n.activo ? '<span class="badge-gris">DESACTIVADO</span>' : n.online ? '<span class="badge-ok">CONECTADO</span>' : '<span class="badge-alerta">SIN CONTACTO</span>'}</td>
+      <td class="td text-xs text-muted">${haceCuanto(n.ultimo_contacto)}</td>
+      <td class="td text-right"><button class="btn-mini" data-toggle-nodo="${esc(n.id)}" data-activo="${n.activo}">${n.activo ? 'Desactivar' : 'Activar'}</button></td>
+    </tr>`).join('');
+}
+$('form-nodo').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api('/api/nodos', { method: 'POST', body: { id: $('n-id').value, nombre: $('n-nombre').value, region: $('n-region').value || null, comuna: $('n-comuna').value || null } });
+    ev.target.reset();
+    $('clave-nodo-id').textContent = r.id; $('clave-nodo-valor').textContent = r.apiKey; $('clave-nodo').classList.remove('hidden');
+    cargarRed();
+  } catch (e) { toast(e.message, 'error'); }
+});
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-toggle-nodo]');
+  if (!t) return;
+  try { await api(`/api/nodos/${encodeURIComponent(t.dataset.toggleNodo)}`, { method: 'PATCH', body: { activo: t.dataset.activo !== 'true' } }); cargarRed(); }
   catch (e) { toast(e.message, 'error'); }
 });
 
@@ -301,6 +343,8 @@ function cambiarTab(tab) {
   if (tab === 'usuarios') cargarUsuarios().catch((e) => toast(e.message, 'error'));
   if (tab === 'auditoria') cargarAuditoria().catch((e) => toast(e.message, 'error'));
   if (tab === 'historial') cargarCamaras().catch(() => {});
+  if (tab === 'red') cargarRed().catch((e) => toast(e.message, 'error'));
+  if (tab === 'mapa') window.NexusMapa.iniciar().then(() => window.NexusMapa.refrescar()).catch((e) => toast(e.message, 'error'));
 }
 $('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tab]'); if (b) cambiarTab(b.dataset.tab); });
 
@@ -336,12 +380,18 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
   try { yo = await api('/api/yo'); } catch { return; }
   $('btn-usuario').innerHTML = `${esc(yo.usuario)}<span class="hidden sm:inline"> · ${yo.rol === 'admin' ? 'Admin' : 'Operador'}</span> ▾`;
   if (yo.rol !== 'admin') document.querySelectorAll('.solo-admin').forEach((el) => el.classList.add('hidden'));
+  if (yo.rol !== 'admin' || yo.comuna) document.querySelectorAll('.solo-nacional').forEach((el) => el.classList.add('hidden'));
   actualizarBotonSonido();
   cambiarTab('vivo');
   try {
     const c = await api('/api/config');
-    $('pie').textContent = `NEXUS-LPR v${c.version} · Retención: ${c.retencionDias} días (alertas ${c.retencionAlertasDias}) · Telegram: ${c.telegram ? 'activo' : 'no configurado'}`;
+    const opciones = '<option value="">—</option>' + c.regiones.map((r) => `<option>${esc(r)}</option>`).join('');
+    $('c-region').innerHTML = opciones; $('n-region').innerHTML = opciones;
+    if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
+    $('subtitulo').textContent = `Centro de Comando · ${c.nodo}${yo.comuna ? ` · ${yo.comuna}` : ''}`;
+    $('pie').textContent = `${c.nodo} · NEXUS-LPR v${c.version}${yo.comuna ? ` · Alcance: ${yo.comuna}` : ''} · Retención: ${c.retencionDias} días (alertas ${c.retencionAlertasDias}) · Telegram: ${c.telegram ? 'activo' : 'no configurado'}`;
   } catch { /* opcional */ }
   refrescarVivo();
   setInterval(() => { if (tabActual === 'vivo' && !document.hidden) refrescarVivo(); }, 2000);
+  setInterval(() => { if (tabActual === 'mapa' && !document.hidden) window.NexusMapa.refrescar(); }, 5000);
 })();

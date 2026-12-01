@@ -24,3 +24,7 @@
   .badge-gris { @apply badge bg-slate-100 border-slate-200 text-muted; }
   .chip-cam { @apply rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-mono text-muted whitespace-nowrap; }
 }
+
+@layer components {
+  .mapa-lienzo { @apply w-full block bg-sky-100 touch-none select-none; height: 72vh; min-height: 520px; }
+}

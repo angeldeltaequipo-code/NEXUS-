@@ -1,19 +1,28 @@
 # NEXUS-LPR
 
-Plataforma de reconocimiento automático de patentes chilenas (LPR) para seguridad
-municipal y control de acceso residencial. Corre **en un equipo local** junto a las
-cámaras, con acceso remoto seguro opcional. Piloto: Linares, Región del Maule.
+Plataforma de reconocimiento automático de patentes chilenas (LPR) que crece
+**de un pasaje a una red nacional** con el mismo software. Empieza en un mini PC
+junto a una cámara; escala a comunas, regiones y rutas sin red eléctrica.
+Piloto: Linares, Región del Maule.
 
+**Base (desde la primera cámara)**
 - Lee patentes desde **cualquier cámara IP con RTSP** (no requiere cámaras LPR dedicadas).
-- Formatos chilenos: autos nuevo `BBCC-12` y antiguo `AB-1234`, motos `BBC-12` / `AB-123`, con corrección de errores típicos del OCR (0/O, 8/B…).
-- Cruce en tiempo real contra la **hotlist** (encargos por robo, patentes clonadas, vehículos no autorizados) → alerta en el panel con sonido + **Telegram**.
-- **Foto de evidencia** solo en alertas.
-- Multi-cámara con clave por cámara y monitoreo de señal.
-- Usuarios (admin / operador), historial con filtros y exportación CSV.
-- Cumplimiento **Ley 21.719**: retención automática, auditoría de accesos, derecho de supresión, sin video continuo ni rostros.
-- Funciona sin internet; cola offline en el nodo de cámara; respaldo diario.
+- Formatos chilenos: autos `BBCC-12` / `AB-1234`, motos `BBC-12` / `AB-123`, con votación entre cuadros y corrección de errores del OCR.
+- Cruce en tiempo real con la **hotlist** → alerta en el panel con sonido + **Telegram**, con **foto de evidencia**.
+- Usuarios, historial, exportación CSV, auditoría y retención automática (**Ley 21.719**).
+- Funciona sin internet; cola offline; respaldo diario.
+
+**Red nacional (v2, se activa cuando se necesita)** — ver [docs/RED_NACIONAL.md](docs/RED_NACIONAL.md)
+- **Mapa de Chile** con todas las cámaras, su estado, enlace y energía (sin servicios externos).
+- **Rastreo de patentes**: recorrido entre comunas con distancias y velocidades.
+- **Detección automática de patentes clonadas**: misma patente en dos lugares imposibles de unir en ese tiempo.
+- **Federación municipal**: cada municipio guarda sus datos; al hub solo suben alertas y baja la hotlist nacional.
+- **Nodos off-grid** con Starlink + solar y telemetría (batería, carga, latencia) en el panel.
+- **Alcance por comuna** para operadores y administradores municipales.
 
 ![Centro de Comando](docs/img/panel.png)
+
+![Rastreo de un vehículo robado por la Ruta 5](docs/img/rastreo.png)
 
 ## Inicio rápido
 
@@ -49,6 +58,7 @@ NEXUS_API_KEY=<clave> RTSP_URL=video-pasaje.mp4 python3 edge/edge_daemon.py
 | [GUIA_INSTALACION.md](docs/GUIA_INSTALACION.md) | Instalación en terreno, cámaras, Telegram, acceso remoto, respaldos |
 | [GUIA_CAMARAS.md](docs/GUIA_CAMARAS.md) | Qué comprar, cómo instalar y configurar las cámaras |
 | [LEY_21719.md](docs/LEY_21719.md) | Checklist de cumplimiento y modelo de cartel |
+| [RED_NACIONAL.md](docs/RED_NACIONAL.md) | Etapas de crecimiento, federación, nodos Starlink + solar, demo nacional |
 
 ## Estructura
 
@@ -78,14 +88,19 @@ test/, edge/test_edge.py
 | `/api/historial?patente=` | DELETE | admin | Supresión de datos de una patente (auditado) |
 | `/api/camaras` | GET / POST | sesión / admin | Lista / registra cámara (devuelve API key) |
 | `/api/usuarios` | GET / POST | admin | Usuarios del panel |
-| `/api/auditoria` | GET | admin | Registro de auditoría |
+| `/api/auditoria` | GET | admin nacional | Registro de auditoría |
+| `/api/mapa` | GET | sesión | Cámaras georreferenciadas, alertas recientes, cobertura por región |
+| `/api/ruta?patente=` | GET | sesión | Recorrido de una patente con tramos y sospecha de clonación (auditado) |
+| `/api/nodos` | GET / POST | admin nacional | Municipios federados a este hub |
+| `/api/federacion/eventos` | POST | clave de nodo | Un nodo reporta una alerta al hub |
+| `/api/federacion/hotlist` | GET | clave de nodo | Hotlist nacional para los nodos |
 
 Las cámaras envían el header `X-API-Key`. Niveles: `CRITICA`, `PRECAUCION`.
-Estados: `ACCESO AUTORIZADO`, `LISTA NEGRA: <motivo>`.
+Estados: `ACCESO AUTORIZADO`, `LISTA NEGRA: <motivo>`, `POSIBLE CLONACIÓN: <detalle>`.
 
 ## Tests
 
 ```bash
-npm test                              # API y patentes (16 tests)
+npm test                              # API, patentes, red nacional y federación (19 tests)
 python3 -m unittest edge/test_edge.py # nodo de cámara
 ```

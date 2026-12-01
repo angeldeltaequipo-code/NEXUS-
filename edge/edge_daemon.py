@@ -67,7 +67,57 @@ def config() -> dict:
         "heartbeat": float(e.get("HEARTBEAT_SECONDS", "60")),
         "evidencia": e.get("SAVE_EVIDENCE", "true").lower() == "true",
         "cola": Path(e.get("QUEUE_FILE", str(Path(__file__).with_name("cola_pendiente.jsonl")))),
+        # Telemetría del nodo (opcional): tipo de enlace y fuentes externas
+        "enlace": e.get("CONECTIVIDAD", ""),
+        "tele_archivo": e.get("TELEMETRY_FILE", ""),
+        "tele_cmd": e.get("TELEMETRY_CMD", ""),
     }
+
+
+# =====================================================================
+# Telemetría del nodo (off-grid: Starlink + solar)
+# =====================================================================
+def recolectar_telemetria(cfg: dict) -> dict:
+    """
+    Estado del equipo para el panel: temperatura, CPU, disco y, si existen,
+    datos externos de batería/solar/enlace satelital.
+
+    Fuentes externas (JSON con claves como bateria_pct, solar_w, consumo_w,
+    latencia_ms, bajada_mbps, subida_mbps, cargando):
+      TELEMETRY_FILE  archivo que otro programa actualiza (ej. controlador solar)
+      TELEMETRY_CMD   comando que imprime ese JSON (ej. script de la antena Starlink)
+    """
+    import shutil
+    import subprocess
+    t: dict = {}
+    if cfg.get("enlace"):
+        t["enlace"] = cfg["enlace"]
+    try:
+        t["temp_c"] = round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text().strip()) / 1000, 1)
+    except (OSError, ValueError):
+        pass
+    try:
+        t["cpu_pct"] = round(min(100.0, os.getloadavg()[0] / (os.cpu_count() or 1) * 100), 1)
+        uso = shutil.disk_usage("/")
+        t["disco_pct"] = round(uso.used / uso.total * 100, 1)
+    except (OSError, AttributeError):
+        pass
+    externos = []
+    if cfg.get("tele_archivo"):
+        try:
+            externos.append(json.loads(Path(cfg["tele_archivo"]).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as e:
+            log.debug("TELEMETRY_FILE ilegible: %s", e)
+    if cfg.get("tele_cmd"):
+        try:
+            salida = subprocess.run(cfg["tele_cmd"], shell=True, capture_output=True, text=True, timeout=15)
+            externos.append(json.loads(salida.stdout))
+        except (subprocess.SubprocessError, ValueError) as e:
+            log.debug("TELEMETRY_CMD falló: %s", e)
+    for d in externos:
+        if isinstance(d, dict):
+            t.update({k: v for k, v in d.items() if isinstance(v, (int, float, bool, str))})
+    return t
 
 
 # =====================================================================
@@ -294,7 +344,8 @@ class Cliente:
 
     def heartbeat(self) -> bool:
         try:
-            self._req("POST", "/api/heartbeat", b"{}", "application/json")
+            cuerpo = json.dumps({"telemetria": recolectar_telemetria(self.cfg)}).encode()
+            self._req("POST", "/api/heartbeat", cuerpo, "application/json")
             return True
         except Exception:  # noqa: BLE001
             return False

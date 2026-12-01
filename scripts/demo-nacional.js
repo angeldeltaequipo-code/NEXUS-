@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+/**
+ * NEXUS-LPR — Datos de demostración de la Red Nacional.
+ * Usa la API real (como lo harían las cámaras), contra un servidor en marcha.
+ *
+ *   node scripts/demo-nacional.js --url http://localhost:3000 --usuario admin --password <clave> [--vivo]
+ *
+ * Crea ~38 cámaras de Arica a Punta Arenas, telemetría de nodos Starlink/solar,
+ * encargos en la hotlist y dos casos: un auto robado que viaja por la Ruta 5
+ * de Santiago a Linares, y una patente clonada vista en Santiago y Antofagasta.
+ * Con --vivo sigue generando tránsito cada pocos segundos (para presentaciones).
+ * SOLO PARA DEMOSTRACIONES: no usar en un servidor con datos reales.
+ */
+const args = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, l) => {
+  if (x.startsWith('--')) a.push([x.slice(2), l[i + 1] && !l[i + 1].startsWith('--') ? l[i + 1] : true]);
+  return a;
+}, []));
+const URL_BASE = (args.url || 'http://localhost:3000').replace(/\/$/, '');
+const USUARIO = args.usuario || 'admin';
+const PASSWORD = args.password || process.env.ADMIN_PASSWORD;
+if (!PASSWORD) { console.error('Indique --password (o ADMIN_PASSWORD)'); process.exit(1); }
+
+// id, comuna, región, lat, lng, conectividad, energía, nombre
+const CAMARAS = [
+  ['CAM-ARI-CHACALLUTA', 'Arica', 'Arica y Parinacota', -18.3170, -70.3140, 'starlink', 'solar', 'Paso fronterizo Chacalluta'],
+  ['CAM-ARI-CENTRO', 'Arica', 'Arica y Parinacota', -18.4783, -70.3126, 'fibra', 'red', 'Av. Santa María'],
+  ['CAM-IQQ-CENTRO', 'Iquique', 'Tarapacá', -20.2307, -70.1357, 'fibra', 'red', 'Av. Arturo Prat'],
+  ['CAM-AHOSP-01', 'Alto Hospicio', 'Tarapacá', -20.2697, -70.1013, '4g', 'red', 'Ruta 16'],
+  ['CAM-CAL-01', 'Calama', 'Antofagasta', -22.4567, -68.9237, '4g', 'red', 'Av. Granaderos'],
+  ['CAM-ANF-CENTRO', 'Antofagasta', 'Antofagasta', -23.6509, -70.3975, 'fibra', 'red', 'Av. Argentina'],
+  ['CAM-R5-TALTAL', 'Taltal', 'Antofagasta', -25.4000, -70.4800, 'starlink', 'solar', 'Ruta 5 Norte km 1.100'],
+  ['CAM-CPO-01', 'Copiapó', 'Atacama', -27.3668, -70.3323, '4g', 'red', 'Av. Copayapu'],
+  ['CAM-LSE-01', 'La Serena', 'Coquimbo', -29.9027, -71.2519, 'fibra', 'red', 'Av. del Mar'],
+  ['CAM-COQ-01', 'Coquimbo', 'Coquimbo', -29.9533, -71.3436, 'fibra', 'red', 'Av. Costanera'],
+  ['CAM-LIBERTADORES', 'Los Andes', 'Valparaíso', -32.8256, -70.0917, 'starlink', 'solar', 'Paso Los Libertadores'],
+  ['CAM-VAL-01', 'Valparaíso', 'Valparaíso', -33.0472, -71.6127, 'fibra', 'red', 'Av. Brasil'],
+  ['CAM-VIN-01', 'Viña del Mar', 'Valparaíso', -33.0245, -71.5518, 'fibra', 'red', 'Av. Libertad'],
+  ['CAM-STGO-CENTRO', 'Santiago', 'Metropolitana', -33.4372, -70.6506, 'fibra', 'red', 'Alameda / Bandera'],
+  ['CAM-ECENTRAL-01', 'Estación Central', 'Metropolitana', -33.4592, -70.6986, 'fibra', 'red', 'Pórtico Alameda poniente'],
+  ['CAM-LCONDES-01', 'Las Condes', 'Metropolitana', -33.4110, -70.5670, 'fibra', 'red', 'Av. Apoquindo'],
+  ['CAM-LOBARN-01', 'Lo Barnechea', 'Metropolitana', -33.3500, -70.5170, 'fibra', 'red', 'Av. La Dehesa'],
+  ['CAM-MAIPU-01', 'Maipú', 'Metropolitana', -33.5110, -70.7580, 'fibra', 'red', 'Av. Pajaritos'],
+  ['CAM-PALTO-01', 'Puente Alto', 'Metropolitana', -33.6117, -70.5758, '4g', 'red', 'Av. Concha y Toro'],
+  ['CAM-SBERN-R5', 'San Bernardo', 'Metropolitana', -33.5927, -70.6997, 'fibra', 'red', 'Ruta 5 Sur, enlace Nos'],
+  ['CAM-SMIGUEL-01', 'San Miguel', 'Metropolitana', -33.4970, -70.6510, 'fibra', 'red', 'Gran Avenida'],
+  ['CAM-RCG-R5', 'Rancagua', "O'Higgins", -34.1708, -70.7444, 'fibra', 'red', 'Ruta 5 Sur, acceso Rancagua'],
+  ['CAM-SFER-R5', 'San Fernando', "O'Higgins", -34.5847, -70.9890, '4g', 'red', 'Ruta 5 Sur km 140'],
+  ['CAM-CURICO-R5', 'Curicó', 'Maule', -34.9828, -71.2394, '4g', 'red', 'Ruta 5 Sur, acceso Curicó'],
+  ['CAM-TALCA-R5', 'Talca', 'Maule', -35.4264, -71.6554, 'fibra', 'red', 'Ruta 5 Sur, acceso Talca'],
+  ['CAM-LINARES-R5', 'Linares', 'Maule', -35.8380, -71.6400, '4g', 'red', 'Ruta 5 Sur, acceso Linares'],
+  ['CAM-EDGE-01', 'Linares', 'Maule', -35.8467, -71.5931, 'fibra', 'red', 'Pasaje Piloto'],
+  ['CAM-LINARES-PLAZA', 'Linares', 'Maule', -35.8455, -71.5975, 'fibra', 'red', 'Plaza de Armas'],
+  ['CAM-PARRAL-01', 'Parral', 'Maule', -36.1430, -71.8262, '4g', 'red', 'Ruta 5 Sur, acceso Parral'],
+  ['CAM-CHILLAN-01', 'Chillán', 'Ñuble', -36.6066, -72.1034, 'fibra', 'red', 'Av. O\'Higgins'],
+  ['CAM-CONCE-01', 'Concepción', 'Biobío', -36.8270, -73.0503, 'fibra', 'red', 'Av. Los Carrera'],
+  ['CAM-LANGELES-01', 'Los Ángeles', 'Biobío', -37.4697, -72.3537, '4g', 'red', 'Av. Alemania'],
+  ['CAM-TEMUCO-01', 'Temuco', 'La Araucanía', -38.7359, -72.5904, 'fibra', 'red', 'Av. Alemania'],
+  ['CAM-PINOHACHADO', 'Lonquimay', 'La Araucanía', -38.6600, -70.9000, 'starlink', 'solar', 'Paso Pino Hachado'],
+  ['CAM-VALDIVIA-01', 'Valdivia', 'Los Ríos', -39.8142, -73.2459, 'fibra', 'red', 'Av. Picarte'],
+  ['CAM-OSORNO-01', 'Osorno', 'Los Lagos', -40.5739, -73.1335, '4g', 'red', 'Ruta 5, acceso Osorno'],
+  ['CAM-PMONTT-01', 'Puerto Montt', 'Los Lagos', -41.4693, -72.9424, 'fibra', 'red', 'Av. Diego Portales'],
+  ['CAM-COYHAIQUE', 'Coyhaique', 'Aysén', -45.5712, -72.0685, 'starlink', 'solar', 'Acceso norte'],
+  ['CAM-PARENAS-01', 'Punta Arenas', 'Magallanes', -53.1638, -70.9171, 'fibra', 'red', 'Av. Bulnes'],
+];
+const SIN_SENAL = new Set(['CAM-AHOSP-01', 'CAM-PARRAL-01']); // para mostrar el monitoreo
+const ROBADO = 'RJKT-83', CLONADA = 'BCFG-21';
+const RUTA_ROBADO = [ // minutos atrás: viaje Santiago → Linares por Ruta 5
+  ['CAM-ECENTRAL-01', 205], ['CAM-SBERN-R5', 186], ['CAM-RCG-R5', 150], ['CAM-SFER-R5', 118],
+  ['CAM-CURICO-R5', 88], ['CAM-TALCA-R5', 55], ['CAM-LINARES-R5', 22],
+];
+
+const CONS = 'BCDFGHJKLPRSTVWXYZ';
+const patenteAzar = () => Array.from({ length: 4 }, () => CONS[Math.floor(Math.random() * CONS.length)]).join('') + String(Math.floor(Math.random() * 90) + 10);
+const haceMin = (m) => new Date(Date.now() - m * 60e3).toISOString();
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let cookie = null;
+async function api(metodo, ruta, cuerpo, headers = {}) {
+  const r = await fetch(URL_BASE + ruta, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...headers },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.headers.get('set-cookie')) cookie = r.headers.get('set-cookie').split(';')[0];
+  return { status: r.status, json: j };
+}
+
+function telemetria(c) {
+  if (c[6] !== 'solar') return { enlace: c[5], latencia_ms: c[5] === 'fibra' ? 8 + Math.round(Math.random() * 6) : 35 + Math.round(Math.random() * 25), temp_c: 38 + Math.round(Math.random() * 8), cpu_pct: 30 + Math.round(Math.random() * 30) };
+  const baja = c[0] === 'CAM-COYHAIQUE';
+  return {
+    enlace: 'starlink', bateria_pct: baja ? 19 : 64 + Math.round(Math.random() * 30), cargando: !baja,
+    solar_w: baja ? 4 : 140 + Math.round(Math.random() * 120), consumo_w: 38 + Math.round(Math.random() * 8),
+    latencia_ms: 28 + Math.round(Math.random() * 20), bajada_mbps: 120 + Math.round(Math.random() * 90),
+    subida_mbps: 12 + Math.round(Math.random() * 10), temp_c: 25 + Math.round(Math.random() * 10),
+  };
+}
+
+(async () => {
+  const l = await api('POST', '/api/login', { usuario: USUARIO, password: PASSWORD });
+  if (l.status !== 200) { console.error('Login fallido:', l.json.error); process.exit(1); }
+
+  const claves = {};
+  for (const c of CAMARAS) {
+    const r = await api('POST', '/api/camaras', { id: c[0], nombre: c[7], ubicacion: c[7], comuna: c[1], region: c[2], lat: c[3], lng: c[4], conectividad: c[5], energia: c[6] });
+    if (r.status === 201) claves[c[0]] = r.json.apiKey;
+    else {
+      const k = await api('POST', `/api/camaras/${c[0]}/rotar`);
+      if (k.status === 200) claves[c[0]] = k.json.apiKey;
+    }
+  }
+  console.log(`Cámaras listas: ${Object.keys(claves).length}`);
+
+  await api('POST', '/api/hotlist', { patente: ROBADO, motivo: 'Robo con violencia — denuncia Fiscalía', nivel: 'CRITICA' });
+  await api('POST', '/api/hotlist', { patente: 'HL-4521', motivo: 'Vehículo no autorizado en pasaje', nivel: 'PRECAUCION' });
+  await api('POST', '/api/hotlist', { patente: 'PXTV-61', motivo: 'Encargo por robo (Carabineros)', nivel: 'CRITICA' });
+
+  const cam = (id) => ({ 'X-API-Key': claves[id] });
+  const leer = (id, patente, min) => api('POST', '/api/alerta', { patente, confianza: (90 + Math.random() * 9).toFixed(1), capturado: haceMin(min) }, cam(id));
+
+  // Tránsito normal de las últimas 4 horas en toda la red
+  let n = 0;
+  for (const c of CAMARAS) {
+    if (SIN_SENAL.has(c[0])) continue;
+    const lecturas = 6 + Math.floor(Math.random() * 10);
+    for (let i = 0; i < lecturas; i++) { await leer(c[0], patenteAzar(), Math.random() * 240); n++; }
+  }
+  // Auto robado viajando por la Ruta 5
+  for (const [id, min] of RUTA_ROBADO) { await leer(id, ROBADO, min); n++; }
+  // Patente clonada: dos autos distintos con la misma patente
+  await leer('CAM-LCONDES-01', CLONADA, 48); await leer('CAM-ANF-CENTRO', CLONADA, 21); n += 2;
+  console.log(`Lecturas generadas: ${n}`);
+
+  const latidos = async () => {
+    for (const c of CAMARAS) if (!SIN_SENAL.has(c[0])) await api('POST', '/api/heartbeat', { telemetria: telemetria(c) }, cam(c[0]));
+  };
+  await latidos();
+  console.log(`Listo. Rastree ${ROBADO} (robado, Ruta 5) y ${CLONADA} (clonada) en la pestaña "Mapa y rastreo".`);
+
+  if (args.vivo) {
+    console.log('Modo en vivo: generando tránsito (Ctrl+C para detener)…');
+    let ciclo = 0;
+    for (;;) {
+      const activas = CAMARAS.filter((c) => !SIN_SENAL.has(c[0]));
+      const c = activas[Math.floor(Math.random() * activas.length)];
+      const r = await leer(c[0], Math.random() < 0.04 ? 'PXTV-61' : patenteAzar(), 0);
+      if (r.json.alerta) console.log(`ALERTA ${r.json.patente} en ${c[1]}`);
+      if (++ciclo % 30 === 0) await latidos();
+      await espera(1500 + Math.random() * 2000);
+    }
+  }
+})().catch((e) => { console.error(e.message); process.exit(1); });
