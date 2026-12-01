@@ -1,0 +1,32 @@
+# NEXUS-LPR — Centro de Comando de PRODUCCIÓN en Render.
+# En Render: New → Blueprint → este repositorio → "Blueprint path": deploy/render-produccion.yaml
+# Costo aproximado: instancia Starter (siempre encendida) + disco de 1 GB. Ver precios en render.com/pricing
+services:
+  - type: web
+    name: nexus-lpr-central
+    runtime: node
+    plan: 0.5c-512mb          # "Starter": 0,5 CPU, 512 MB, siempre encendida
+    region: virginia
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: node server.js
+    healthCheckPath: /api/salud
+    autoDeployTrigger: "off"     # las actualizaciones se publican a mano, después de probarlas
+    disk:
+      name: datos
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: TRUST_PROXY
+        value: "1"
+      - key: NODE_NAME
+        value: "NEXUS-LPR"
+      - key: ADMIN_PASSWORD      # se genera sola; véala en Render → Environment, y cámbiela al entrar
+        generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

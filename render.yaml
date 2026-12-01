@@ -1,0 +1,25 @@
+# NEXUS-LPR — Demostración pública en Render (plan gratuito).
+# Botón: https://render.com/deploy?repo=https://github.com/angeldeltaequipo-code/NEXUS-
+# Carga una red ficticia de Chile y genera tránsito en vivo. Ingreso: demo / demo-nexus-2026
+# El plan gratuito se "duerme" tras 15 min sin visitas: la primera carga tarda ~1 min
+# y los datos ficticios se regeneran al despertar.
+# Para el sistema REAL use deploy/render-produccion.yaml (ver docs/DESPLIEGUE_ONLINE.md).
+services:
+  - type: web
+    name: nexus-lpr-demo
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: node server.js
+    healthCheckPath: /api/salud
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DEMO_MODE
+        value: "true"
+      - key: NODE_NAME
+        value: "NEXUS-LPR · Demostración"
+      - key: TRUST_PROXY
+        value: "1"

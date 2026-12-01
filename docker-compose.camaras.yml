@@ -1,0 +1,34 @@
+# NEXUS-LPR — Solo cámaras, conectadas a un Centro de Comando ONLINE.
+# Para pasajes/condominios cuando el servidor está en la nube (Render, VPS…).
+#
+#   docker compose -f docker-compose.camaras.yml up -d
+#
+# En edge/camaras/camara-01.env ponga:
+#   NEXUS_API=https://su-centro.onrender.com   (o https://nexus.su-dominio.cl)
+#   NEXUS_API_KEY=<clave de la cámara, del panel online>
+#   RTSP_URL=rtsp://...
+# Si se corta internet, las lecturas quedan en cola en el equipo y se envían al volver.
+
+services:
+  camara-01:
+    build: ./edge
+    container_name: nexus-camara-01
+    restart: unless-stopped
+    env_file: ./edge/camaras/camara-01.env
+    volumes:
+      - camara01-estado:/app/estado
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # camara-02:
+  #   build: ./edge
+  #   container_name: nexus-camara-02
+  #   restart: unless-stopped
+  #   env_file: ./edge/camaras/camara-02.env
+  #   volumes:
+  #     - camara02-estado:/app/estado
+
+volumes:
+  camara01-estado:
+  # camara02-estado:

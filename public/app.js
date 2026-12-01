@@ -515,6 +515,10 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
     const opciones = '<option value="">—</option>' + c.regiones.map((r) => `<option>${esc(r)}</option>`).join('');
     $('c-region').innerHTML = opciones; $('n-region').innerHTML = opciones;
     exigirMotivo = c.exigirMotivo;
+    if (c.demo) {
+      $('banner-demo').classList.remove('hidden');
+      if (!$('motivo').value) $('motivo').value = 'Demostración';
+    }
     $('b-color').innerHTML = '<option value="">Cualquiera</option>' + c.colores.map((x) => `<option value="${x}">${NOMBRE_COLOR[x] || x}</option>`).join('');
     if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
     $('subtitulo').textContent = `Centro de Comando · ${c.nodo}${yo.comuna ? ` · ${yo.comuna}` : ''}`;

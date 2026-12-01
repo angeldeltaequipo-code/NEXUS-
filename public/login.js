@@ -1,3 +1,11 @@
+fetch('/api/salud').then((r) => r.json()).then((s) => {
+  if (!s.demo) return;
+  document.getElementById('demo-aviso').classList.remove('hidden');
+  document.getElementById('demo-pass').textContent = s.demoPassword;
+  document.getElementById('usuario').value = s.demoUsuario;
+  document.getElementById('password').value = s.demoPassword;
+}).catch(() => {});
+
 document.getElementById('form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const err = document.getElementById('error');

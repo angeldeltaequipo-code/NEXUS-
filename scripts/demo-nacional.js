@@ -148,11 +148,23 @@ function telemetria(c) {
 
   if (args.vivo) {
     console.log('Modo en vivo: generando tránsito (Ctrl+C para detener)…');
-    let ciclo = 0;
+    let ciclo = 0, tramo = 0;
     for (;;) {
+      // Cada ~1 minuto el auto robado (y su acompañante) pasa por otra cámara de Linares.
+      // Cámaras cercanas entre sí: así el recorrido es físicamente posible (sin falsa clonación).
+      if (ciclo % 20 === 10) {
+        const id = ['CAM-LINARES-PLAZA', 'CAM-EDGE-01', 'CAM-LINARES-R5'][tramo % 3];
+        await leer(id, ROBADO, 0, 'negro');
+        await espera(1500);
+        await leer(id, ACOMPANANTE, 0, 'blanco');
+        tramo++;
+      }
       const activas = CAMARAS.filter((c) => !SIN_SENAL.has(c[0]));
-      const c = activas[Math.floor(Math.random() * activas.length)];
-      const r = await leer(c[0], Math.random() < 0.04 ? 'PXTV-61' : patenteAzar(), 0);
+      // Otro vehículo buscado circula por Santiago (cámaras cercanas: recorrido posible)
+      const enSantiago = Math.random() < 0.05;
+      const pool = enSantiago ? activas.filter((x) => x[2] === 'Metropolitana') : activas;
+      const c = pool[Math.floor(Math.random() * pool.length)];
+      const r = await leer(c[0], enSantiago ? 'PXTV-61' : patenteAzar(), 0, enSantiago ? 'gris' : undefined);
       if (r.json.alerta) console.log(`ALERTA ${r.json.patente} en ${c[1]}`);
       if (++ciclo % 30 === 0) await latidos();
       await espera(1500 + Math.random() * 2000);

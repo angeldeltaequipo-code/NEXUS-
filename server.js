@@ -78,7 +78,7 @@ function crearApp(cfg, log = console) {
   app.use('/vendor/maplibre', express.static(path.dirname(require.resolve('maplibre-gl/dist/maplibre-gl-csp.js')), { maxAge: '7d' }));
 
   // ================================================================ público
-  app.get('/api/salud', (req, res) => res.json({ ok: true, version }));
+  app.get('/api/salud', (req, res) => res.json({ ok: true, version, demo: cfg.demo, ...(cfg.demo ? { demoUsuario: 'demo', demoPassword: cfg.demoPassword } : {}) }));
 
   app.post('/api/login', auth.limiteLogin, (req, res) => {
     const { usuario, password } = req.body || {};
@@ -293,6 +293,9 @@ function crearApp(cfg, log = console) {
   // ========================================================= operadores
   const sesion = auth.requiereSesion();
   const soloAdmin = auth.requiereSesion('admin');
+  /** En la demostración pública, el usuario "demo" no puede alterar lo que ven los demás visitantes */
+  const noEnDemo = (req, res, next) => (cfg.demo && req.usuario.usuario === 'demo'
+    ? res.status(403).json({ error: 'No disponible en la demostración' }) : next());
   /** Administración de toda la red: admin sin comuna asignada */
   const soloAdminNacional = (req, res, next) => soloAdmin(req, res, () => {
     if (req.usuario.comuna) return res.status(403).json({ error: 'Requiere administrador de alcance nacional' });
@@ -372,7 +375,7 @@ function crearApp(cfg, log = console) {
     res.status(201).json({ patente, motivo, nivel, vence });
   });
 
-  app.delete('/api/hotlist/:patente', sesion, (req, res) => {
+  app.delete('/api/hotlist/:patente', sesion, noEnDemo, (req, res) => {
     const patente = normalizar(req.params.patente);
     const r = db.prepare('DELETE FROM hotlist WHERE patente = ?').run(patente);
     if (!r.changes) return res.status(404).json({ error: 'No está en la hotlist' });
@@ -597,7 +600,7 @@ function crearApp(cfg, log = console) {
   });
 
   /** Cambiar la propia contraseña */
-  app.post('/api/yo/password', sesion, (req, res) => {
+  app.post('/api/yo/password', sesion, noEnDemo, (req, res) => {
     const { actual, nueva } = req.body || {};
     if (!auth.verificar(req.usuario.usuario, actual)) return res.status(400).json({ error: 'Contraseña actual incorrecta' });
     if (typeof nueva !== 'string' || nueva.length < 10) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 10 caracteres' });
@@ -744,7 +747,7 @@ function crearApp(cfg, log = console) {
       nodo: cfg.nodoNombre, regiones: geo.REGIONES, conectividades: geo.CONECTIVIDADES, energias: geo.ENERGIAS,
       federacion: federacion.info(), bateriaMinima: cfg.bateriaMinima,
       mapa: cfg.mapaEnLinea ? { estilo: cfg.mapaEstilo, satelite: cfg.mapaSatelite } : null,
-      colores: geo.COLORES, exigirMotivo: cfg.exigirMotivo, fotosTodas: cfg.fotosTodas, fotosDias: cfg.fotosDias,
+      demo: cfg.demo, colores: geo.COLORES, exigirMotivo: cfg.exigirMotivo, fotosTodas: cfg.fotosTodas, fotosDias: cfg.fotosDias,
     });
   });
 
@@ -762,13 +765,24 @@ function crearApp(cfg, log = console) {
 
 if (require.main === module) {
   const cfg = leerConfig();
-  const { app, db, federacion } = crearApp(cfg);
+  // Demo: la clave de admin la conoce solo el proceso (los visitantes entran como "demo")
+  if (cfg.demo && !cfg.adminPasswordInicial) cfg.adminPasswordInicial = require('crypto').randomBytes(16).toString('base64url');
+  const { app, db, federacion, auth } = crearApp(cfg);
+  if (cfg.demo && !db.prepare("SELECT 1 FROM usuarios WHERE usuario = 'demo'").get()) {
+    auth.crearUsuario('demo', cfg.demoPassword, 'operador');
+  }
   retencion.programar(db, cfg, console);
   federacion.programar();
   respaldo.programar(db, cfg, console);
   const server = app.listen(cfg.port, cfg.host, () => {
     console.log(`[NEXUS-LPR] v${version} operativo en http://${cfg.host}:${cfg.port}`);
     console.log(`[NEXUS-LPR] Datos en ${cfg.dataDir} · retención ${cfg.retentionDays} días (alertas ${cfg.alertRetentionDays})`);
+    if (cfg.demo) {
+      console.log('[NEXUS-LPR] MODO DEMOSTRACIÓN: red ficticia y tránsito simulado. Ingreso: demo / ' + cfg.demoPassword);
+      const demo = require('child_process').fork(path.join(__dirname, 'scripts', 'demo-nacional.js'),
+        ['--url', `http://127.0.0.1:${server.address().port}`, '--password', cfg.adminPasswordInicial, '--vivo'], { stdio: 'inherit' });
+      process.on('exit', () => demo.kill());
+    }
   });
   const cerrar = () => { server.close(() => { db.close(); process.exit(0); }); };
   process.on('SIGTERM', cerrar);

@@ -133,7 +133,7 @@ Las cookies de sesión pasan a modo `Secure` automáticamente al entrar por HTTP
 sudo useradd -r -m -d /opt/nexus-lpr nexus
 sudo cp -r . /opt/nexus-lpr && sudo chown -R nexus /opt/nexus-lpr
 cd /opt/nexus-lpr
-sudo -u nexus npm ci --omit=dev
+sudo -u nexus npm ci --omit=dev --ignore-scripts
 sudo -u nexus python3 -m venv edge/venv && sudo -u nexus edge/venv/bin/pip install -r edge/requirements.txt
 sudo cp deploy/systemd/*.service /etc/systemd/system/
 sudo systemctl daemon-reload
