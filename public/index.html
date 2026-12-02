@@ -22,6 +22,7 @@
       <button data-tab="vivo" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>En vivo</span></button>
       <button data-tab="mando" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg><span>Mando</span><span id="badge-mando" class="hidden ml-auto min-w-[1.4rem] px-1.5 rounded-full bg-alerta text-white text-xs font-semibold text-center"></span></button>
       <button data-tab="mapa" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa y rastreo</span></button>
+      <button data-tab="panorama" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Panorama</span></button>
       <button data-tab="drones" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="3"/><circle cx="18.5" cy="5.5" r="3"/><circle cx="5.5" cy="18.5" r="3"/><circle cx="18.5" cy="18.5" r="3"/><path d="M8 8l2.5 2.5M16 8l-2.5 2.5M8 16l2.5-2.5M16 16l-2.5-2.5"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg><span>Drones</span></button>
       <button data-tab="investigacion" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.3-4.3"/></svg><span>Investigación</span></button>
       <button data-tab="historial" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8.5"/></svg><span>Historial</span></button>
@@ -243,6 +244,38 @@
           <button class="btn-primario">Registrar unidad</button>
         </div>
       </form>
+    </section>
+
+    <section id="tab-panorama" class="panel hidden space-y-6">
+      <div class="flex items-center justify-between gap-4 flex-wrap">
+        <p class="text-sm text-muted max-w-2xl">Lo que vio la red, en cifras. Solo conteos: para ver un vehículo hay que rastrearlo con motivo.</p>
+        <div class="flex gap-1" role="group" aria-label="Período">
+          <button class="btn-mini" data-dias="1">24 h</button><button class="btn-mini" data-dias="7">7 días</button><button class="btn-mini" data-dias="30">30 días</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="kpi"><p class="kpi-label">Lecturas</p><p id="kp-lecturas" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Vehículos distintos</p><p id="kp-vehiculos" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Alertas</p><p id="kp-alertas" class="kpi-valor text-alerta">—</p></div>
+        <div class="kpi"><p class="kpi-label">Vehículos buscados vistos</p><p id="kp-buscados" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Comunas con lecturas</p><p id="kp-comunas" class="kpi-valor">—</p></div>
+      </div>
+      <div class="grid lg:grid-cols-2 gap-6">
+        <div class="card p-5"><h2 class="font-vial text-lg font-semibold tracking-wide">Lecturas por día</h2><div id="g-dia" class="grafico mt-4"></div></div>
+        <div class="card p-5"><h2 class="font-vial text-lg font-semibold tracking-wide">Alertas por día</h2><div id="g-dia-alertas" class="grafico mt-4"></div></div>
+      </div>
+      <div class="card p-5"><h2 class="font-vial text-lg font-semibold tracking-wide">Tránsito por hora del día</h2><p class="text-xs text-muted mt-1">Hora de Chile continental. Sirve para decidir turnos de patrullaje.</p><div id="g-hora" class="grafico mt-4"></div></div>
+      <div class="grid lg:grid-cols-[3fr_2fr] gap-6">
+        <div class="card">
+          <div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Por región</h2></div>
+          <table class="w-full text-sm"><thead><tr class="thead"><th class="th">Región</th><th class="th w-1/2">Lecturas</th><th class="th text-right">Alertas</th><th class="th text-right">Cámaras</th></tr></thead>
+          <tbody id="t-regiones" class="divide-y divide-linea"></tbody></table>
+        </div>
+        <div class="space-y-6">
+          <div class="card"><div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Comunas con más alertas</h2></div><ol id="l-comunas" class="divide-y divide-linea text-sm"></ol></div>
+          <div class="card"><div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Cámaras con más alertas</h2></div><ol id="l-camaras" class="divide-y divide-linea text-sm"></ol></div>
+        </div>
+      </div>
     </section>
 
     <section id="tab-drones" class="panel hidden space-y-6">

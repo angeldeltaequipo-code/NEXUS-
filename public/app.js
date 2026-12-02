@@ -540,6 +540,70 @@ document.addEventListener('click', async (ev) => {
   }
 });
 
+// -------------------------------------------------------------- PANORAMA
+let diasPanorama = 7;
+const fmtN = (n) => Number(n || 0).toLocaleString('es-CL');
+/** Barras verticales simples: una serie, una escala, tooltip nativo y la cifra máxima rotulada */
+function barras(cont, datos, { etiqueta, valor, clase, titulo }) {
+  const max = Math.max(1, ...datos.map(valor));
+  const iMax = datos.findIndex((d) => valor(d) === max);
+  cont.innerHTML = `<div class="barras">${datos.map((d, i) => `
+    <div class="barra-col" title="${esc(titulo(d))}">
+      <span class="barra-valor ${i === iMax && valor(d) > 0 ? '' : 'invisible'}">${fmtN(valor(d))}</span>
+      <span class="barra ${clase}" style-h="${valor(d) > 0 ? Math.max(1, Math.round((valor(d) / max) * 100)) : 0}"></span>
+      <span class="barra-eje">${esc(etiqueta(d, i))}</span>
+    </div>`).join('')}</div>`;
+  // Alturas vía CSSOM (la política de seguridad no permite estilos en línea en el HTML)
+  cont.querySelectorAll('[style-h]').forEach((b) => { b.style.height = `${b.getAttribute('style-h')}%`; });
+}
+async function cargarPanorama() {
+  document.querySelectorAll('[data-dias]').forEach((b) => b.classList.toggle('btn-mini-activo', Number(b.dataset.dias) === diasPanorama));
+  const p = await api(`/api/panorama?dias=${diasPanorama}`);
+  $('kp-lecturas').textContent = fmtN(p.totales.lecturas);
+  $('kp-vehiculos').textContent = fmtN(p.totales.vehiculos);
+  $('kp-alertas').textContent = fmtN(p.totales.alertas);
+  $('kp-buscados').textContent = fmtN(p.totales.buscados);
+  $('kp-comunas').textContent = fmtN(p.totales.comunas);
+  // Días completos del período, aunque alguno no tenga lecturas
+  const dias = [];
+  for (let i = p.dias - 1; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400e3).toLocaleDateString('en-CA', { timeZone: TZ });
+    dias.push(p.porDia.find((x) => x.dia === d) || { dia: d, lecturas: 0, alertas: 0 });
+  }
+  const etDia = (d) => { const [, m, dd] = d.dia.split('-'); return p.dias > 14 ? (Number(dd) % 5 === 0 ? `${Number(dd)}` : '') : `${Number(dd)}/${Number(m)}`; };
+  barras($('g-dia'), dias, { etiqueta: etDia, valor: (d) => d.lecturas, clase: 'barra-lecturas', titulo: (d) => `${d.dia}: ${fmtN(d.lecturas)} lecturas` });
+  barras($('g-dia-alertas'), dias, { etiqueta: etDia, valor: (d) => d.alertas || 0, clase: 'barra-alertas', titulo: (d) => `${d.dia}: ${fmtN(d.alertas)} alertas` });
+  barras($('g-hora'), p.porHora, { etiqueta: (d) => (d.hora % 3 === 0 ? `${d.hora}h` : ''), valor: (d) => d.lecturas, clase: 'barra-lecturas',
+    titulo: (d) => `${d.hora}:00 a ${d.hora}:59 · ${fmtN(d.lecturas)} lecturas, ${fmtN(d.alertas)} alertas` });
+  const maxR = Math.max(1, ...p.porRegion.map((r) => r.lecturas));
+  $('t-regiones').innerHTML = p.porRegion.map((r) => `<tr>
+    <td class="td">${esc(r.region)}</td>
+    <td class="td"><div class="flex items-center gap-2"><span class="barra-h barra-lecturas" style-w="${Math.round((r.lecturas / maxR) * 100)}"></span><span class="text-xs text-muted">${fmtN(r.lecturas)}</span></div></td>
+    <td class="td text-right ${r.alertas ? 'text-alerta' : 'text-muted'}">${fmtN(r.alertas)}</td><td class="td text-right text-muted">${r.camaras}</td></tr>`).join('');
+  $('t-regiones').querySelectorAll('[style-w]').forEach((b) => { b.style.width = `${Math.max(2, Number(b.getAttribute('style-w')))}%`; });
+  const vacio = '<li class="px-5 py-4 text-muted">Sin alertas en el período.</li>';
+  $('l-comunas').innerHTML = p.comunasAlertas.map((c) => `<li class="px-5 py-2.5 flex justify-between gap-3"><span>${esc(c.comuna)} <span class="text-muted text-xs">${esc(c.region || '')}</span></span><span class="text-alerta">${fmtN(c.alertas)} <span class="text-muted text-xs">· ${c.vehiculos} veh.</span></span></li>`).join('') || vacio;
+  $('l-camaras').innerHTML = p.camarasAlertas.map((c) => `<li class="px-5 py-2.5 flex justify-between gap-3"><span class="min-w-0 truncate">${esc(c.camara)} <span class="text-muted text-xs">${esc(c.lugar || '')}</span></span><span class="text-alerta shrink-0">${fmtN(c.alertas)}</span></li>`).join('') || vacio;
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-dias]');
+  if (b) { diasPanorama = Number(b.dataset.dias); cargarPanorama().catch((e) => toast(e.message, 'error')); }
+});
+
+// ------------------------------------------------------------ EXPEDIENTES
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-expediente]');
+  if (!b) return;
+  const motivo = window.NexusMotivo();
+  if (motivo === null) return;
+  if (!confirm(`Se emitirá un expediente de evidencia de ${b.dataset.expediente} con las lecturas de los últimos 30 días, para la causa "${motivo}". Queda registrado en la auditoría. ¿Continuar?`)) return;
+  try {
+    const r = await api('/api/expedientes', { method: 'POST', body: { patente: b.dataset.expediente, motivo, dias: 30 } });
+    toast(`Expediente ${r.folio} emitido`);
+    window.open(`/expediente.html?folio=${encodeURIComponent(r.folio)}`, '_blank', 'noopener');
+  } catch (e) { toast(e.message, 'error'); }
+});
+
 // ---------------------------------------------------------------- DRONES
 const ESTADO_DET = { nueva: ['Sin atender', 'badge-termico'], revisada: ['Revisada', 'badge-gris'], rescate: ['Rescate en curso', 'badge-alerta'],
   rescatada: ['Rescatada', 'badge-ok'], descartada: ['Descartada', 'badge-gris'] };
@@ -890,7 +954,7 @@ $('btn-verificar-auditoria').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', mando: 'Centro de mando', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
+const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';
@@ -901,6 +965,7 @@ function cambiarTab(tab) {
   if (tab === 'investigacion') cargarInvestigacion().catch((e) => toast(e.message, 'error'));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('tab-activa', b.dataset.tab === tab));
+  if (tab === 'panorama') cargarPanorama().catch((e) => toast(e.message, 'error'));
   if (tab === 'mando') cargarMando().catch((e) => toast(e.message, 'error'));
   if (tab === 'drones') cargarDrones().catch((e) => toast(e.message, 'error'));
   if (tab === 'camaras') cargarCamaras().catch((e) => toast(e.message, 'error'));

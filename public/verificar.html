@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verificar un expediente · NEXUS LPR</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/documento.css">
+</head>
+<body class="verificar">
+  <main class="hoja hoja-angosta">
+    <img src="/marca/logo-claro.svg" alt="NEXUS LPR" class="logo">
+    <h1>Verificar un expediente</h1>
+    <p class="bajada">Ingrese el folio y el código de integridad impresos al pie del expediente. Esta página solo confirma si el documento es idéntico al emitido; no muestra ningún dato personal.</p>
+    <form id="form" class="formulario">
+      <label>Folio<input id="folio" required placeholder="NX-2026-000001" autocomplete="off"></label>
+      <label>Código de integridad (SHA-256)<input id="hash" required placeholder="64 caracteres" autocomplete="off" spellcheck="false"></label>
+      <button class="boton">Verificar</button>
+    </form>
+    <div id="resultado" class="resultado" aria-live="polite"></div>
+  </main>
+  <script src="/verificar.js"></script>
+</body>
+</html>

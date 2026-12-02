@@ -333,6 +333,7 @@
       ${ruta.hotlist ? `<p class="text-xs mb-3"><span class="${ruta.hotlist.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">Vehículo buscado${ruta.hotlist.origen === 'nacional' ? ' (red nacional)' : ''}</span> <span class="text-muted ml-1">${esc(ruta.hotlist.motivo)}</span></p>` : ''}
       <div class="flex items-center gap-3 mb-3">${window.NexusPlaca ? window.NexusPlaca(ruta.patente, 'placa-grande') : ''}</div>
       <p class="text-sm text-muted mb-3">${ruta.puntos.length} lecturas en ${ruta.comunas.length} comuna(s), ${ruta.kmTotal} km recorridos</p>
+      <button type="button" class="btn-mini mb-3" data-expediente="${esc(ruta.patente)}">Generar expediente para Fiscalía</button>
       <ol>
         ${ruta.puntos.map((p, i) => {
           const s = segPor[p.id];

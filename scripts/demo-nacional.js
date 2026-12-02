@@ -228,6 +228,25 @@ function telemetria(c) {
   console.log(`Listo. Rastree ${ROBADO} (robado, Ruta 5) y ${CLONADA} (clonada) en "Mapa y rastreo";`);
   console.log(`en "Investigación" busque RJ*83 o el convoy de ${ROBADO} (lo acompaña ${ACOMPANANTE}).`);
 
+  // Lecturas de los 7 días anteriores con un ritmo realista: poco de madrugada, peaks en la mañana y la tarde
+  const PESO_HORA = [2, 1, 1, 1, 1, 2, 5, 9, 10, 8, 7, 7, 8, 7, 7, 8, 9, 10, 10, 8, 6, 5, 4, 3];
+  const historia = [];
+  const activasH = CAMARAS.filter((c) => !SIN_SENAL.has(c[0]));
+  for (let d = 1; d <= 7; d++) {
+    for (let h = 0; h < 24; h++) {
+      const n = Math.round(PESO_HORA[h] * (d % 7 === 5 || d % 7 === 6 ? 0.7 : 1) * 1.4);
+      for (let k = 0; k < n; k++) {
+        const c = activasH[Math.floor(Math.random() * activasH.length)];
+        const ahoraLocal = new Date();
+        const min = d * 1440 + ((ahoraLocal.getHours() - h + 24) % 24) * 60 + Math.random() * 60;
+        const r = Math.random();
+        const pat = r < 0.012 ? 'HL-4521' : r < 0.02 && c[2] === 'Metropolitana' ? 'PXTV-61' : patenteAzar();
+        historia.push([c[0], pat, min, undefined]);
+      }
+    }
+  }
+  historia.sort(() => Math.random() - 0.5);
+
   if (args.vivo) {
     console.log('Modo en vivo: generando tránsito (Ctrl+C para detener)…');
     let ciclo = 0, tramo = 0;
@@ -250,6 +269,11 @@ function telemetria(c) {
       if (r.json.alerta) console.log(`ALERTA ${r.json.patente} en ${c[1]}`);
       await vuelo();
       await pasoUnidades();
+      // Historia de la última semana, de a poco para no demorar el arranque (alimenta el Panorama)
+      for (let i = 0; i < 12 && historia.length; i++) {
+        const [id, pat, min, col] = historia.pop();
+        await leer(id, pat, min, col);
+      }
       if (ciclo % 6 === 0) await operadorDemo();
       // Cada tanto alguien aprieta un botón de pánico en el comercio de la plaza
       if (ciclo % 150 === 75) {

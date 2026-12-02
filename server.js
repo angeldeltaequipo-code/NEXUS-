@@ -18,6 +18,8 @@ const { crearFederacion } = require('./lib/federacion');
 const seg = require('./lib/seguridad');
 const { registrarDrones } = require('./lib/drones');
 const { crearMando } = require('./lib/mando');
+const { registrarExpedientes } = require('./lib/expediente');
+const { registrarPanorama } = require('./lib/panorama');
 const { version } = require('./package.json');
 
 function crearApp(cfg, log = console) {
@@ -114,6 +116,10 @@ function crearApp(cfg, log = console) {
     next(err);
   });
 
+  // Sitio público de la empresa en el dominio principal (nexuslpr.com); el sistema sigue en su subdominio
+  const hostsSitio = new Set((process.env.SITIO_HOSTS || 'nexuslpr.com,www.nexuslpr.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
+  app.get('/', (req, res, next) => (hostsSitio.has(String(req.hostname || '').toLowerCase())
+    ? res.sendFile(path.join(__dirname, 'public', 'sitio', 'index.html')) : next()));
   app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
   // Motor de mapas servido desde el propio equipo (sin CDN)
   // Tipografía Barlow (inspirada en la señalética vial), servida desde este mismo servidor
@@ -202,7 +208,9 @@ function crearApp(cfg, log = console) {
   const horaCaptura = (valor) => {
     const cap = Date.parse(valor);
     const ahora = Date.now();
-    return !isNaN(cap) && cap <= ahora + 60e3 && cap >= ahora - 24 * 3600e3
+    // Un nodo puede entregar tarde lo que guardó sin conexión: hasta 24 h (8 días en la demostración, que carga una semana de historia)
+    const maxH = cfg.demo ? 192 : 24;
+    return !isNaN(cap) && cap <= ahora + 60e3 && cap >= ahora - maxH * 3600e3
       ? new Date(Math.min(cap, ahora)).toISOString() : new Date(ahora).toISOString();
   };
 
@@ -653,6 +661,9 @@ function crearApp(cfg, log = console) {
   registrarDrones(app, { db, cfg, auth, sesion, alcance, auditar, conMotivo, notificador, seg, claves, express, mando });
   // ---- mando: incidentes, unidades en terreno y despacho
   mando.registrarRutas(app, { auth, sesion, alcance, auditar });
+  // ---- expedientes de evidencia (Fiscalía) y su verificación pública
+  registrarExpedientes(app, { db, cfg, sesion, alcance, conMotivo, auditar, seg, claves, normalizar, version });
+  registrarPanorama(app, { db, cfg, sesion, alcance });
 
   /** Rastreo: recorrido de una patente, con distancias, velocidades y tramos imposibles */
   app.get('/api/ruta', sesion, conMotivo, (req, res) => {
