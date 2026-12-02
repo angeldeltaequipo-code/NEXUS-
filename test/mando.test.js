@@ -106,3 +106,22 @@ test('mando: botón de pánico, aviso manual, dron y alcance por comuna', async 
   assert.ok(suyos.length >= 1 && suyos.every((i) => i.comuna === 'Talca'));
   assert.equal((await s.req('POST', `/api/incidentes/${m.json.id}/asignar`, { headers: op, body: { unidad: 'X' } })).status, 404);
 });
+
+test('predicción: aprende el paso habitual entre cámaras sin guardar patentes', () => {
+  const { crearPrediccion } = require('../lib/prediccion');
+  const Database = require('better-sqlite3');
+  const db = new Database(':memory:');
+  db.exec('CREATE TABLE eventos (id INTEGER PRIMARY KEY, patente TEXT, camara TEXT, timestamp TEXT)');
+  const ins = db.prepare('INSERT INTO eventos (patente, camara, timestamp) VALUES (?, ?, ?)');
+  const t0 = Date.now() - 86400e3;
+  // 6 autos van de A a B en ~10 min; 2 van de A a C en ~30 min; uno vuelve a A (no cuenta)
+  for (let i = 0; i < 6; i++) { ins.run(`AA${i}`, 'A', new Date(t0 + i * 6e5).toISOString()); ins.run(`AA${i}`, 'B', new Date(t0 + i * 6e5 + 6e5).toISOString()); }
+  for (let i = 0; i < 2; i++) { ins.run(`CC${i}`, 'A', new Date(t0 + i * 6e5).toISOString()); ins.run(`CC${i}`, 'C', new Date(t0 + i * 6e5 + 18e5).toISOString()); }
+  ins.run('ZZ1', 'A', new Date(t0).toISOString()); ins.run('ZZ1', 'A', new Date(t0 + 6e4).toISOString());
+  const p = crearPrediccion(db).siguientes('A');
+  assert.equal(p[0].camara, 'B');
+  assert.equal(p[0].probabilidad, 75);
+  assert.equal(p[0].minutos, 10);
+  assert.equal(p[1].camara, 'C');
+  assert.ok(!JSON.stringify(p).includes('AA'), 'el resultado no contiene patentes');
+});

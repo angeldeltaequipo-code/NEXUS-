@@ -450,6 +450,10 @@ async function cargarMando() {
           ${i.detalle ? `<p class="text-xs mt-1 text-tinta/80">${esc(i.detalle)}</p>` : ''}
           ${i.unidad ? `<p class="text-xs mt-1"><span class="text-muted">Unidad:</span> ${esc(i.unidad.nombre)}${i.unidad.km != null && abierto ? ` <span class="text-muted">a ${i.unidad.km} km</span>` : ''}</p>` : ''}
           ${i.cierre ? `<p class="text-xs mt-1"><span class="text-muted">Cierre:</span> ${esc(i.cierre)}</p>` : ''}
+          ${i.prediccion && i.prediccion.siguientes.length ? `<div class="mt-2 rounded-md border border-sky-400/30 bg-sky-400/[0.06] px-3 py-2 text-xs">
+            <p class="text-sky-300 font-semibold">Próximas cámaras probables <span class="text-muted font-normal">(visto hace ${durMin(i.prediccion.vistaHaceMin)} en ${esc(i.prediccion.desde)})</span></p>
+            ${i.prediccion.siguientes.map((p) => `<p class="mt-1">${esc(p.lugar)}${p.comuna ? `, ${esc(p.comuna)}` : ''} <span class="text-muted">· ${p.probabilidad}% de los vehículos · llegan en ~${p.minutos} min</span></p>`).join('')}
+          </div>` : ''}
         </div>
         <span class="${CLS_ESTADO_INC[i.estado] || 'badge-gris'}">${esc(i.nombreEstado)}</span>
       </div>

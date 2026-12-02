@@ -55,3 +55,11 @@ Si no envía `lat`/`lng`, se usa la ubicación registrada del equipo.
 - Asignar, cerrar y cada acción desde el celular quedan en la auditoría encadenada.
 - La ubicación del celular solo se pide en la app de terreno (la política del navegador la bloquea en el resto del sistema).
 - Incidentes cerrados se borran según la retención de alertas.
+
+## Predicción de próximas cámaras
+
+Para un vehículo buscado en seguimiento, el incidente muestra las cámaras a las que suelen llegar
+los vehículos que pasan por la última cámara que lo vio, con su porcentaje y el tiempo típico
+de llegada. El modelo se recalcula cada 10 minutos con el tránsito de los últimos 30 días
+(lectura siguiente del mismo vehículo, en otra cámara, dentro de 90 minutos) y guarda solo
+conteos entre cámaras, nunca patentes. Sirve para ubicar una unidad antes de que el vehículo llegue.

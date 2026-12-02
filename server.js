@@ -18,6 +18,7 @@ const { crearFederacion } = require('./lib/federacion');
 const seg = require('./lib/seguridad');
 const { registrarDrones } = require('./lib/drones');
 const { crearMando } = require('./lib/mando');
+const { crearPrediccion } = require('./lib/prediccion');
 const { registrarExpedientes } = require('./lib/expediente');
 const { registrarPanorama, registrarInforme } = require('./lib/panorama');
 const { version } = require('./package.json');
@@ -31,7 +32,7 @@ function crearApp(cfg, log = console) {
   const bitacora = seg.crearBitacora(db, claves.auditoria);
   const auth = crearAuth(db, cfg, claves.secretos);
   const notificador = crearNotificador(cfg, log);
-  const mando = crearMando({ db, notificador });
+  const mando = crearMando({ db, notificador, prediccion: crearPrediccion(db) });
   const federacion = crearFederacion(cfg, db, log);
 
   // Primer arranque: crear administrador si no hay usuarios
@@ -901,6 +902,11 @@ if (require.main === module) {
   // Demo: la clave de admin la conoce solo el proceso (los visitantes entran como "demo")
   if (cfg.demo && !cfg.adminPasswordInicial) cfg.adminPasswordInicial = require('crypto').randomBytes(16).toString('base64url');
   const { app, db, federacion, auth, bitacora, claves } = crearApp(cfg);
+  // Demostración: la clave del administrador se renueva en cada arranque (el generador de datos la usa)
+  if (cfg.demo) {
+    const adm = db.prepare("SELECT id FROM usuarios WHERE usuario = 'admin'").get();
+    if (adm) { auth.cambiarPassword(adm.id, cfg.adminPasswordInicial, 'admin'); db.prepare('UPDATE usuarios SET fallos = 0, bloqueado_hasta = NULL WHERE id = ?').run(adm.id); }
+  }
   if (cfg.demo && !db.prepare("SELECT 1 FROM usuarios WHERE usuario = 'demo'").get()) {
     auth.crearUsuario('demo', cfg.demoPassword, 'operador', null, { omitirPolitica: true });
   }
