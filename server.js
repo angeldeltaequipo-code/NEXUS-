@@ -112,6 +112,8 @@ function crearApp(cfg, log = console) {
 
   app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
   // Motor de mapas servido desde el propio equipo (sin CDN)
+  // Tipografía Barlow (inspirada en la señalética vial), servida desde este mismo servidor
+  app.use('/vendor/fuentes', express.static(path.join(__dirname, 'node_modules/@fontsource'), { maxAge: '30d' }));
   app.use('/vendor/maplibre', express.static(path.join(path.dirname(require.resolve('maplibre-gl/package.json')), 'dist'), { maxAge: '7d' }));
 
   // ================================================================ público

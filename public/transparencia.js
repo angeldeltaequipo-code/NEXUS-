@@ -23,12 +23,12 @@
       fila('Registro de auditoría de accesos', p.auditoria ? 'Sí' : 'No'),
       fila('Marco legal', 'Ley 21.719 de Protección de Datos Personales'),
     ].join('');
-    $('t-no').innerHTML = p.noSeRecolecta.map((x) => `<li class="flex gap-2"><span class="text-red-600 font-bold">✕</span>${esc(x)}</li>`).join('');
+    $('t-no').innerHTML = p.noSeRecolecta.map((x) => `<li class="flex gap-2"><span class="text-alerta font-bold">✕</span>${esc(x)}</li>`).join('');
     const max = Math.max(1, ...d.busquedasPorMes.map((m) => m.n));
     $('t-meses').innerHTML = d.busquedasPorMes.length ? d.busquedasPorMes.map((m) => {
       const alto = Math.max(4, Math.round((m.n / max) * 120));
       return `<div class="flex-1 flex flex-col items-center justify-end gap-1 h-full" title="${m.n} búsquedas">
-        <span class="text-xs font-mono">${m.n}</span>
+        <span class="text-xs font-vial tracking-wide">${m.n}</span>
         <div class="w-full max-w-12 rounded-t bg-accent barra-${alto}"></div>
         <span class="text-[10px] text-muted">${m.mes.slice(5)}/${m.mes.slice(2, 4)}</span></div>`;
     }).join('') : '<p class="text-sm text-muted">Aún no hay búsquedas registradas.</p>';

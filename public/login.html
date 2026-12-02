@@ -4,45 +4,55 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0E1A26">
 <title>NEXUS-LPR · Ingreso</title>
 <link rel="stylesheet" href="/tailwind.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
-<body class="min-h-screen bg-slate-50 text-primary antialiased flex items-center justify-center p-4">
-  <main class="w-full max-w-sm">
-    <div class="flex items-center gap-3 mb-8 justify-center">
-      <div class="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
-        <svg class="h-6 w-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+<body class="min-h-screen antialiased lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+  <section class="hidden lg:flex flex-col justify-between border-r border-linea px-14 py-12 bg-panel">
+    <span class="placa text-[17px] self-start">NX<i class="placa-sep"></i>LPR</span>
+    <div>
+      <div class="lectura-escaner relative inline-block mb-10" aria-hidden="true">
+        <span class="placa placa-gigante">RJ<i class="placa-sep"></i>KT<i class="placa-sep"></i>83</span>
       </div>
-      <div>
-        <h1 class="text-xl font-bold tracking-tight">NEXUS-LPR</h1>
-        <p class="text-xs text-muted">Centro de Comando</p>
-      </div>
+      <h1 class="font-vial text-5xl font-semibold leading-[1.05] tracking-wide max-w-md">Cada patente, en el momento en que pasa.</h1>
+      <p class="text-muted text-lg mt-5 max-w-md leading-relaxed">Lectura de patentes para comunas, condominios y barrios de Chile. Alertas de vehículos buscados en segundos.</p>
     </div>
-    <div id="demo-aviso" class="hidden mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-      <p class="font-semibold">Ambiente de demostración</p>
-      <p class="mt-1">Datos ficticios. Ingrese con usuario <b class="font-mono">demo</b> y contraseña <b id="demo-pass" class="font-mono"></b> (ya completados).</p>
+    <p class="text-sm text-muted">Acceso restringido. Toda actividad queda registrada según la Ley 21.719. <a href="/transparencia.html" class="underline hover:text-tinta">Portal de transparencia</a></p>
+  </section>
+
+  <main class="min-h-screen flex items-center justify-center p-6">
+    <div class="w-full max-w-sm">
+      <span class="placa text-[17px] mb-10 lg:hidden">NX<i class="placa-sep"></i>LPR</span>
+      <h2 class="font-vial text-3xl font-semibold tracking-wide">Ingresar al centro de comando</h2>
+      <p class="text-muted mt-2 mb-8">Use su cuenta personal. No comparta su contraseña.</p>
+
+      <div id="demo-aviso" class="hidden mb-6 rounded-md border border-precaucion/40 bg-precaucion/10 p-4 text-sm">
+        <p class="font-semibold text-precaucion">Demostración con datos ficticios</p>
+        <p class="mt-1 text-tinta/90">Usuario <b>demo</b> y contraseña <b id="demo-pass"></b>. Ya están completados.</p>
+      </div>
+
+      <form id="form" class="space-y-4">
+        <div>
+          <label for="usuario" class="block text-sm text-muted mb-1.5">Usuario</label>
+          <input id="usuario" autocomplete="username" required autofocus class="input py-2.5 text-base">
+        </div>
+        <div>
+          <label for="password" class="block text-sm text-muted mb-1.5">Contraseña</label>
+          <input id="password" type="password" autocomplete="current-password" required class="input py-2.5 text-base">
+        </div>
+        <div id="campo-codigo" class="hidden">
+          <label for="codigo" class="block text-sm text-muted mb-1.5">Código de verificación</label>
+          <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 dígitos"
+            class="input py-2.5 font-vial text-2xl font-semibold tracking-[0.3em]">
+          <p class="mt-1.5 text-xs text-muted">Ábralo en su app de autenticación. Si perdió el celular, use un código de recuperación (XXXX-XXXX).</p>
+        </div>
+        <p id="error" class="hidden text-sm text-alerta bg-alerta/10 border border-alerta/40 rounded-md px-3 py-2"></p>
+        <button class="btn-primario w-full py-3 text-base">Ingresar</button>
+      </form>
+      <p class="text-xs text-muted mt-8 lg:hidden">Acceso restringido. Toda actividad queda registrada (Ley 21.719). <a href="/transparencia.html" class="underline">Transparencia</a></p>
     </div>
-    <form id="form" class="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-      <div>
-        <label for="usuario" class="block text-xs font-medium text-muted uppercase tracking-wide mb-1">Usuario</label>
-        <input id="usuario" autocomplete="username" required autofocus
-          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent">
-      </div>
-      <div>
-        <label for="password" class="block text-xs font-medium text-muted uppercase tracking-wide mb-1">Contraseña</label>
-        <input id="password" type="password" autocomplete="current-password" required
-          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent">
-      </div>
-      <div id="campo-codigo" class="hidden">
-        <label for="codigo" class="block text-xs font-medium text-muted uppercase tracking-wide mb-1">Código de verificación</label>
-        <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 dígitos de su app"
-          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-accent">
-        <p class="mt-1 text-xs text-muted">Abra su app de autenticación. Si perdió el celular, use un código de recuperación (XXXX-XXXX).</p>
-      </div>
-      <p id="error" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
-      <button class="w-full rounded-lg bg-primary text-white text-sm font-medium py-2.5 hover:bg-slate-800 transition">Ingresar</button>
-    </form>
-    <p class="text-center text-xs text-muted mt-6">Acceso restringido · Toda actividad queda registrada (Ley 21.719)<br><a href="/transparencia.html" class="underline hover:text-primary">Portal de transparencia</a></p>
   </main>
   <script src="/login.js"></script>
 </body>

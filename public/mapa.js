@@ -27,13 +27,57 @@
       version: 8,
       sources: { pais: { type: 'geojson', data: '/mapa/chile.geojson', attribution: 'Natural Earth' } },
       layers: [
-        { id: 'fondo', type: 'background', paint: { 'background-color': '#dbeafe' } },
-        { id: 'vecinos', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'fill-color': '#f1f5f9' } },
-        { id: 'vecinos-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'line-color': '#cbd5e1', 'line-width': 0.8 } },
-        { id: 'chile', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'fill-color': '#ffffff' } },
-        { id: 'chile-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'line-color': '#64748b', 'line-width': 1 } },
+        { id: 'fondo', type: 'background', paint: { 'background-color': '#0A141E' } },
+        { id: 'vecinos', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'fill-color': '#122130' } },
+        { id: 'vecinos-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'line-color': '#24394D', 'line-width': 0.8 } },
+        { id: 'chile', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'fill-color': '#1A2E40' } },
+        { id: 'chile-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'line-color': '#4A647C', 'line-width': 1 } },
       ],
     };
+  }
+
+  /**
+   * Versión nocturna de cualquier estilo de calles: recalcula cada color por su luminosidad
+   * (tierra y calles oscuras, agua más oscura aún, etiquetas claras). Así el mapa conserva todo
+   * su detalle y combina con el centro de comando.
+   */
+  const lienzoColor = document.createElement('canvas').getContext('2d');
+  function rgb(color) {
+    lienzoColor.fillStyle = '#000'; lienzoColor.fillStyle = color;
+    const v = lienzoColor.fillStyle;
+    if (v.startsWith('#')) return [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16), 1];
+    const m = v.match(/[\d.]+/g) || [0, 0, 0, 1];
+    return [+m[0], +m[1], +m[2], m[3] != null ? +m[3] : 1];
+  }
+  function nocturnoColor(color, texto) {
+    if (typeof color !== 'string' || !/^(#|rgb|hsl|[a-z]+$)/i.test(color)) return color;
+    // Las expresiones traen palabras ('get', 'zoom', 'water'…): solo se convierten colores válidos
+    lienzoColor.fillStyle = '#010203'; lienzoColor.fillStyle = color;
+    if (lienzoColor.fillStyle === '#010203') return color;
+    const [r, g, b, a] = rgb(color);
+    const l = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    const azul = b > r + 25 && b > g;                      // agua
+    let L = texto ? 0.86 - l * 0.45 : Math.max(0.035, Math.min(0.32, 0.05 + (l - 0.72) * 0.85));
+    if (azul && !texto) L = 0.045;
+    const mix = (base) => Math.round(Math.min(255, base * L * 4.2));
+    return `rgba(${mix(texto ? 58 : 46)},${mix(texto ? 62 : 58)},${mix(texto ? 66 : 74)},${a})`;
+  }
+  function nocturnoValor(v, texto) {
+    if (typeof v === 'string') return nocturnoColor(v, texto);
+    if (Array.isArray(v)) return v.map((x) => nocturnoValor(x, texto));
+    if (v && typeof v === 'object' && Array.isArray(v.stops)) return { ...v, stops: v.stops.map(([z, c]) => [z, nocturnoValor(c, texto)]) };
+    return v;
+  }
+  function nocturno(estilo) {
+    for (const capa of estilo.layers || []) {
+      for (const k of Object.keys(capa.paint || {})) {
+        if (!/color$/.test(k)) continue;
+        const texto = k === 'text-color';
+        capa.paint[k] = k === 'text-halo-color' ? 'rgba(10,20,30,0.85)' : nocturnoValor(capa.paint[k], texto);
+      }
+      if (capa.type === 'background') capa.paint = { ...(capa.paint || {}), 'background-color': '#0E1A26' };
+    }
+    return estilo;
   }
 
   /** ¿Hay acceso al servidor de mapas? (5 s máximo, si no: mapa local) */
@@ -42,7 +86,7 @@
     try {
       const r = await fetch(cfgMapa.estilo, { signal: AbortSignal.timeout(5000) });
       if (!r.ok) return null;
-      return await r.json();
+      return nocturno(await r.json());
     } catch { return null; }
   }
 
@@ -87,32 +131,32 @@
           id: 'edificios-3d', type: 'fill-extrusion', source: fuenteEdificios, 'source-layer': 'building', minzoom: 14,
           layout: { visibility: 'none' },
           paint: {
-            'fill-extrusion-color': '#e8e1d6',
+            'fill-extrusion-color': '#2A4156',
             'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 7],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
             'fill-extrusion-opacity': 0.9,
           },
         }, antesDeEtiquetas);
       }
-      try { mapa.setSky({ 'sky-color': '#5b9be0', 'horizon-color': '#d9e9f7', 'fog-color': '#e6eef6', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.35 }); } catch { /* opcional */ }
+      try { mapa.setSky({ 'sky-color': '#0A141E', 'horizon-color': '#1A2E40', 'fog-color': '#0E1A26', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.4 }); } catch { /* opcional */ }
     }
 
     mapa.addSource('ruta', { type: 'geojson', data: geoRuta() });
-    mapa.addLayer({ id: 'ruta-borde', type: 'line', source: 'ruta', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } });
-    mapa.addLayer({ id: 'ruta', type: 'line', source: 'ruta', filter: ['!', ['get', 'imposible']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#0284c7', 'line-width': 4 } });
-    mapa.addLayer({ id: 'ruta-imposible', type: 'line', source: 'ruta', filter: ['get', 'imposible'], paint: { 'line-color': '#dc2626', 'line-width': 4, 'line-dasharray': [2, 1.5] } });
+    mapa.addLayer({ id: 'ruta-borde', type: 'line', source: 'ruta', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#0E1A26', 'line-width': 8, 'line-opacity': 0.9 } });
+    mapa.addLayer({ id: 'ruta', type: 'line', source: 'ruta', filter: ['!', ['get', 'imposible']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#F4F6F8', 'line-width': 3.5 } });
+    mapa.addLayer({ id: 'ruta-imposible', type: 'line', source: 'ruta', filter: ['get', 'imposible'], paint: { 'line-color': '#F0464C', 'line-width': 4, 'line-dasharray': [2, 1.5] } });
 
     mapa.addSource('camaras', { type: 'geojson', data: geoCamaras() });
     const radio = ['interpolate', ['linear'], ['zoom'], 4, 4.5, 10, 7, 16, 10];
     mapa.addLayer({ id: 'cam-bateria', type: 'circle', source: 'camaras', filter: ['get', 'bateriaBaja'],
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 10, 10, 13, 16, 16], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#f59e0b', 'circle-stroke-width': 2.5 } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 10, 10, 13, 16, 16], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#F2B640', 'circle-stroke-width': 2.5 } });
     mapa.addLayer({ id: 'cam-sel', type: 'circle', source: 'camaras', filter: ['get', 'sel'],
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 13, 10, 16, 16, 19], 'circle-color': 'rgba(2,132,199,0.15)', 'circle-stroke-color': '#0284c7', 'circle-stroke-width': 2.5 } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 13, 10, 16, 16, 19], 'circle-color': 'rgba(244,246,248,0.12)', 'circle-stroke-color': '#F4F6F8', 'circle-stroke-width': 2 } });
     mapa.addLayer({ id: 'camaras', type: 'circle', source: 'camaras', paint: {
       'circle-radius': radio,
-      'circle-color': ['match', ['get', 'estado'], 'ok', '#16a34a', 'off', '#dc2626', '#94a3b8'],
-      'circle-stroke-color': ['case', ['get', 'starlink'], '#38bdf8', '#ffffff'],
-      'circle-stroke-width': ['case', ['get', 'starlink'], 3.5, 2],
+      'circle-color': ['match', ['get', 'estado'], 'ok', '#3CC97E', 'off', '#F0464C', '#8EA2B5'],
+      'circle-stroke-color': ['case', ['get', 'starlink'], '#7DD3FC', '#0E1A26'],
+      'circle-stroke-width': ['case', ['get', 'starlink'], 3, 2],
     } });
 
     mapa.on('click', 'camaras', (ev) => { seleccion = ev.features[0].properties.id; actualizarCapas(); panelCamara(); });
@@ -172,14 +216,14 @@
     box.innerHTML = `
       <div class="flex items-start justify-between gap-3 mb-2">
         <div><p class="font-semibold">${esc(c.nombre)}</p><p class="text-xs text-muted">${esc(c.id)} · ${esc(c.ubicacion)}</p></div>
-        ${!c.activa ? '<span class="badge-gris">DESACTIVADA</span>' : c.online ? '<span class="badge-ok">EN LÍNEA</span>' : '<span class="badge-alerta">SIN SEÑAL</span>'}
+        ${!c.activa ? '<span class="badge-gris">Desactivada</span>' : c.online ? '<span class="badge-ok">En línea</span>' : '<span class="badge-alerta">Sin señal</span>'}
       </div>
-      <div class="text-sm divide-y divide-slate-100">
+      <div class="text-sm divide-y divide-linea">
         ${fila('Comuna', esc([c.comuna, c.region].filter(Boolean).join(', ')))}
         ${fila('Conectividad', esc(etiquetaCon))}
         ${fila('Energía', c.energia === 'solar' ? 'Solar + batería' : 'Red eléctrica')}
         ${fila('Último contacto', hace(c.ultimo_contacto))}
-        ${fila('Batería', t.bateria_pct != null ? `<span class="${c.bateria_baja ? 'text-amber-600' : ''}">${t.bateria_pct}%${t.cargando ? ' · cargando' : ''}</span>` : null)}
+        ${fila('Batería', t.bateria_pct != null ? `<span class="${c.bateria_baja ? 'text-precaucion' : ''}">${t.bateria_pct}%${t.cargando ? ' · cargando' : ''}</span>` : null)}
         ${fila('Generación solar', t.solar_w != null ? `${t.solar_w} W` : null)}
         ${fila('Consumo', t.consumo_w != null ? `${t.consumo_w} W` : null)}
         ${fila('Latencia', t.latencia_ms != null ? `${t.latencia_ms} ms` : null)}
@@ -195,16 +239,16 @@
     $('mapa-regiones').innerHTML = datos.porRegion.map((r) => `
       <div class="flex items-center justify-between py-1.5 text-sm">
         <span>${esc(r.region)}</span>
-        <span class="font-mono text-xs"><span class="${r.online < r.camaras ? 'text-amber-600' : 'text-emerald-600'}">${r.online}</span>/${r.camaras}</span>
+        <span class="font-vial tracking-wide text-xs"><span class="${r.online < r.camaras ? 'text-precaucion' : 'text-ok'}">${r.online}</span>/${r.camaras}</span>
       </div>`).join('') || '<p class="text-sm text-muted">Sin cámaras georreferenciadas.</p>';
   }
 
   function panelAlertas() {
     $('mapa-alertas').innerHTML = datos.alertas.slice(0, 12).map((a) => `
-      <li class="py-2.5 cursor-pointer hover:bg-slate-50 -mx-2 px-2 rounded" data-rastrear="${esc(a.patente)}">
+      <li class="py-2.5 cursor-pointer hover:bg-white/[0.03] -mx-2 px-2 rounded" data-rastrear="${esc(a.patente)}">
         <div class="flex items-center justify-between gap-2">
-          <span class="font-mono font-bold text-sm">${esc(a.patente)}</span>
-          <span class="${a.tipo_alerta === 'CLONACION' || a.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">${a.tipo_alerta === 'CLONACION' ? 'CLONACIÓN' : a.nivel === 'CRITICA' ? 'CRÍTICA' : 'PRECAUCIÓN'}</span>
+          ${window.NexusPlaca ? window.NexusPlaca(a.patente) : esc(a.patente)}
+          <span class="${a.tipo_alerta === 'CLONACION' || a.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">${a.tipo_alerta === 'CLONACION' ? 'Clonación' : a.nivel === 'CRITICA' ? 'Crítica' : 'Precaución'}</span>
         </div>
         <p class="text-xs text-muted mt-0.5">${esc(a.comuna || a.pasaje)} · ${hace(a.timestamp)}${a.nodo ? ` · red: ${esc(a.nodo)}` : ''}</p>
       </li>`).join('') || '<li class="py-4 text-sm text-muted text-center">Sin alertas en las últimas 2 horas</li>';
@@ -216,15 +260,16 @@
     if (!ruta.puntos.length) { box.innerHTML = `<p class="text-sm text-muted py-2">Sin lecturas de ${esc(ruta.patente)} en los últimos días.</p>`; return; }
     const segPor = Object.fromEntries(ruta.segmentos.map((s) => [s.hasta, s]));
     box.innerHTML = `
-      ${ruta.clonacionSospechada ? '<p class="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">Tramo imposible detectado: probable patente clonada (dos vehículos con la misma patente).</p>' : ''}
-      ${ruta.hotlist ? `<p class="text-xs mb-3"><span class="${ruta.hotlist.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">EN HOTLIST${ruta.hotlist.origen === 'nacional' ? ' NACIONAL' : ''}</span> <span class="text-muted ml-1">${esc(ruta.hotlist.motivo)}</span></p>` : ''}
-      <p class="text-xs text-muted mb-2">${ruta.puntos.length} lecturas · ${ruta.comunas.length} comuna(s) · ${ruta.kmTotal} km recorridos</p>
+      ${ruta.clonacionSospechada ? '<p class="text-sm font-semibold text-alerta bg-alerta/10 border border-alerta/40 rounded-lg px-3 py-2 mb-3">Tramo imposible detectado: probable patente clonada (dos vehículos con la misma patente).</p>' : ''}
+      ${ruta.hotlist ? `<p class="text-xs mb-3"><span class="${ruta.hotlist.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion'}">Vehículo buscado${ruta.hotlist.origen === 'nacional' ? ' (red nacional)' : ''}</span> <span class="text-muted ml-1">${esc(ruta.hotlist.motivo)}</span></p>` : ''}
+      <div class="flex items-center gap-3 mb-3">${window.NexusPlaca ? window.NexusPlaca(ruta.patente, 'placa-grande') : ''}</div>
+      <p class="text-sm text-muted mb-3">${ruta.puntos.length} lecturas en ${ruta.comunas.length} comuna(s), ${ruta.kmTotal} km recorridos</p>
       <ol>
         ${ruta.puntos.map((p, i) => {
           const s = segPor[p.id];
-          return `${s ? `<li class="pl-8 text-xs ${s.imposible ? 'text-red-700 font-semibold' : 'text-muted'} py-1">↓ ${s.km} km en ${s.minutos} min${s.kmh != null ? ` · ${s.kmh} km/h` : ''}${s.imposible ? ' · IMPOSIBLE' : ''}</li>` : ''}
+          return `${s ? `<li class="pl-8 text-xs ${s.imposible ? 'text-alerta font-semibold' : 'text-muted'} py-1">↓ ${s.km} km en ${s.minutos} min${s.kmh != null ? ` · ${s.kmh} km/h` : ''}${s.imposible ? ', imposible para un solo vehículo' : ''}</li>` : ''}
           <li class="flex gap-3 items-start py-1 cursor-pointer" data-volar="${p.lng},${p.lat}">
-            <span class="shrink-0 h-6 w-6 rounded-full ${p.nivel ? 'bg-red-600' : 'bg-sky-600'} text-white text-xs font-bold flex items-center justify-center">${i + 1}</span>
+            <span class="shrink-0 h-6 w-6 rounded-full ${p.nivel ? 'bg-alerta text-white' : 'bg-placa text-placatinta'} text-xs font-bold flex items-center justify-center">${i + 1}</span>
             <div class="text-sm"><p class="font-medium">${esc(p.comuna || p.pasaje)}${p.region ? `<span class="text-muted font-normal">, ${esc(p.region)}</span>` : ''}</p>
             <p class="text-xs text-muted">${fecha(p.timestamp)} · ${esc(p.camara)}${p.color ? ` · ${esc(p.color)}` : ''}</p></div>
           </li>`;
@@ -316,7 +361,7 @@
       const pts = ruta.puntos.filter((p) => p.lat != null).map((p) => [p.lng, p.lat]);
       if (pts.length) encuadrar(pts, 90);
     } catch (e) {
-      $('ruta-resultado').innerHTML = `<p class="text-sm text-red-700">${esc(e.message)}</p>`;
+      $('ruta-resultado').innerHTML = `<p class="text-sm text-alerta">${esc(e.message)}</p>`;
     }
   }
 

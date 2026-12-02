@@ -1,52 +1,102 @@
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url('/vendor/fuentes/barlow/files/barlow-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url('/vendor/fuentes/barlow/files/barlow-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('/vendor/fuentes/barlow/files/barlow-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 500; font-display: swap; src: url('/vendor/fuentes/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url('/vendor/fuentes/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url('/vendor/fuentes/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2'); }
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer components {
-  .tab { @apply px-4 py-2.5 text-sm font-medium text-muted border-b-2 border-transparent whitespace-nowrap hover:text-primary; }
-  .tab-activa { @apply text-primary border-accent; }
-  .card { @apply bg-white rounded-xl border border-slate-200; }
-  .card-head { @apply px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3; }
-  .kpi { @apply bg-white rounded-xl border border-slate-200 p-5; }
-  .kpi-label { @apply block text-xs font-medium text-muted uppercase tracking-wide mb-1; }
-  .kpi-valor { @apply text-3xl font-bold tabular-nums; }
-  .thead { @apply text-left text-xs text-muted uppercase tracking-wide border-b border-slate-200; }
-  .th { @apply px-5 py-3 font-medium whitespace-nowrap; }
-  .td { @apply px-5 py-3; }
-  .input { @apply w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent; }
-  .btn-primario { @apply rounded-lg bg-primary text-white text-sm font-medium px-4 py-2 hover:bg-slate-800 transition; }
-  .btn-secundario { @apply rounded-lg border border-slate-300 bg-white text-sm font-medium px-3 py-2 hover:bg-slate-50 transition; }
-  .btn-mini { @apply rounded border border-slate-300 bg-white text-xs font-medium px-2 py-1 hover:bg-slate-50; }
-  .badge { @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap; }
-  .badge-ok { @apply badge bg-emerald-50 border-emerald-200 text-emerald-700; }
-  .badge-alerta { @apply badge bg-red-50 border-red-200 text-red-700; }
-  .badge-precaucion { @apply badge bg-amber-50 border-amber-200 text-amber-700; }
-  .badge-gris { @apply badge bg-slate-100 border-slate-200 text-muted; }
-  .chip-cam { @apply rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-mono text-muted whitespace-nowrap; }
+@layer base {
+  html { color-scheme: dark; }
+  body { @apply bg-noche text-tinta font-sans; font-feature-settings: "tnum" 1; }
+  :focus-visible { @apply outline-none ring-2 ring-placa/70 ring-offset-2 ring-offset-noche; }
+  ::selection { @apply bg-placa text-placatinta; }
+  * { scrollbar-color: #24394D transparent; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 }
 
 @layer components {
-  .mapa-lienzo { @apply w-full block bg-sky-100 touch-none select-none; height: 72vh; min-height: 520px; }
-}
+  /* Navegación lateral */
+  .tab { @apply flex items-center gap-3 w-full rounded-md px-3 py-2 text-[15px] font-medium text-muted whitespace-nowrap transition-colors hover:text-tinta hover:bg-white/[0.04]; }
+  .tab svg { @apply h-[18px] w-[18px] shrink-0 opacity-80; }
+  .tab-activa { @apply text-tinta bg-white/[0.06]; box-shadow: inset 2px 0 0 #F4F6F8; }
 
-@layer components {
-  .mapa-lienzo { @apply relative; }
-  .btn-activo { @apply bg-primary text-white border-primary hover:bg-slate-800; }
-  .marca-ruta { @apply h-6 w-6 rounded-full bg-sky-600 text-white text-xs font-bold flex items-center justify-center border-2 border-white shadow-md cursor-default; }
-  .marca-ruta-alerta { @apply bg-red-600; }
+  /* Superficies: paneles planos, separados por línea, sin sombras */
+  .card { @apply bg-panel rounded-lg border border-linea; }
+  .card-head { @apply px-5 py-3.5 border-b border-linea flex items-center justify-between gap-3; }
+  .card-head h2 { @apply font-vial text-lg font-semibold tracking-wide text-tinta; }
+  .kpi { @apply px-5 py-3; }
+  .kpi-label { @apply block text-[13px] text-muted mb-1; }
+  .kpi-valor { @apply font-vial text-3xl font-semibold leading-none tabular-nums; }
+  .thead { @apply text-left text-[13px] text-muted border-b border-linea; }
+  .th { @apply px-5 py-2.5 font-medium whitespace-nowrap; }
+  .td { @apply px-5 py-2.5; }
+
+  /* Controles */
+  .input { @apply w-full rounded-md border border-linea bg-noche px-3 py-2 text-sm text-tinta placeholder:text-muted/60 focus:outline-none focus:border-placa/60 focus:ring-1 focus:ring-placa/40; }
+  select.input { @apply pr-8; }
+  .btn-primario { @apply rounded-md bg-placa text-placatinta text-sm font-semibold px-4 py-2 hover:bg-white transition-colors disabled:opacity-50; }
+  .btn-secundario { @apply rounded-md border border-linea bg-transparent text-sm font-medium text-tinta px-3 py-2 hover:bg-white/[0.05] transition-colors; }
+  .btn-mini { @apply rounded border border-linea bg-transparent text-xs font-medium text-tinta px-2 py-1 hover:bg-white/[0.06] transition-colors; }
+  .btn-activo { @apply bg-placa text-placatinta border-placa hover:bg-white; }
+
+  /* Estados */
+  .badge { @apply inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap; }
+  .badge-ok { @apply badge bg-ok/10 text-ok; }
+  .badge-alerta { @apply badge bg-alerta/15 text-alerta; }
+  .badge-precaucion { @apply badge bg-precaucion/15 text-precaucion; }
+  .badge-gris { @apply badge bg-white/[0.06] text-muted; }
+  .chip-cam { @apply rounded bg-white/[0.05] px-1.5 py-0.5 text-[11px] font-medium text-muted whitespace-nowrap; }
+
+  /* La patente chilena: el elemento firma de la interfaz */
+  .placa { @apply relative inline-flex items-center rounded-[5px] bg-placa text-placatinta font-vial font-bold leading-none whitespace-nowrap align-middle;
+    padding: 0.28em 0.55em 0.52em; letter-spacing: 0.06em; font-size: 15px;
+    box-shadow: inset 0 0 0 1.5px #12181E, inset 0 0 0 3px #F4F6F8; }
+  .placa::after { content: 'CHILE'; @apply absolute right-1/2 translate-x-1/2 font-sans font-semibold; bottom: 1px; font-size: 5.5px; letter-spacing: 0.25em; opacity: 0.65; }
+  .placa-grande { font-size: 30px; }
+  .placa-gigante { font-size: 76px; }
+  .placa-gigante::after { font-size: 11px; bottom: 4px; }
+  .placa-alerta { box-shadow: inset 0 0 0 1.5px #12181E, inset 0 0 0 3px #F4F6F8, 0 0 0 2px #F0464C; }
+  .placa-sep { @apply inline-block rounded-full bg-placatinta/80 mx-[0.18em]; width: 0.16em; height: 0.16em; vertical-align: 0.32em; }
+
+  /* Lecturas en vivo */
+  .lectura { @apply grid items-center gap-x-3 px-4 py-3 border-b border-linea/70; grid-template-columns: auto 1fr auto; }
+  .lectura-alerta { @apply bg-alerta/[0.07]; box-shadow: inset 3px 0 0 #F0464C; }
+  .lectura-precaucion { @apply bg-precaucion/[0.06]; box-shadow: inset 3px 0 0 #F2B640; }
+
+  /* Mapa */
+  .mapa-lienzo { @apply relative w-full block bg-noche touch-none select-none; height: 64vh; min-height: 460px; }
+  .marca-ruta { @apply h-6 w-6 rounded-full bg-placa text-placatinta text-xs font-bold flex items-center justify-center border-2 border-noche cursor-default; }
+  .marca-ruta-alerta { @apply bg-alerta text-white; }
   .pulso { @apply h-4 w-4 rounded-full pointer-events-none; animation: nexus-pulso 1.6s ease-out infinite; }
-  .pulso-critico { @apply bg-red-600/40 border-2 border-red-600; }
-  .pulso-precaucion { @apply bg-amber-500/40 border-2 border-amber-500; }
-  .punto-color { @apply inline-block h-3 w-3 rounded-full border border-slate-300 align-middle mr-1.5; }
+  .pulso-critico { @apply bg-alerta/40 border-2 border-alerta; }
+  .pulso-precaucion { @apply bg-precaucion/40 border-2 border-precaucion; }
+  .punto-color { @apply inline-block h-3 w-3 rounded-full ring-1 ring-white/25 align-middle; }
 }
 @keyframes nexus-pulso {
   0% { transform: scale(0.6); opacity: 1; }
   100% { transform: scale(3.2); opacity: 0; }
 }
 
+/* MapLibre en modo nocturno */
+.maplibregl-ctrl-group { background: #132332 !important; border: 1px solid #24394D; box-shadow: none !important; }
+.maplibregl-ctrl-group button + button { border-top-color: #24394D !important; }
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(0.9); }
+.maplibregl-ctrl-attrib { background: rgba(14, 26, 38, 0.8) !important; color: #8EA2B5; }
+.maplibregl-ctrl-attrib a { color: #8EA2B5 !important; }
+.maplibregl-ctrl-scale { background: rgba(14, 26, 38, 0.7) !important; color: #E7EDF2 !important; border-color: #8EA2B5 !important; }
+
 /* Colores de carrocería: fuera de @layer para que no se descarten (la clase se arma en JS) */
-.c-blanco { background-color: #ffffff; } .c-gris { background-color: #9ca3af; } .c-negro { background-color: #111827; }
+.c-blanco { background-color: #ffffff; } .c-gris { background-color: #9ca3af; } .c-negro { background-color: #0b0f14; }
 .c-rojo { background-color: #dc2626; } .c-azul { background-color: #2563eb; } .c-verde { background-color: #16a34a; }
 .c-amarillo { background-color: #facc15; } .c-naranjo { background-color: #f97316; } .c-cafe { background-color: #92400e; }
 .c-morado { background-color: #7c3aed; }
 
+/* Ingreso: una sola pasada del lector sobre la patente al cargar */
+.lectura-escaner::after { content: ''; position: absolute; top: -10%; bottom: -10%; width: 3px; left: 0;
+  background: #3CC97E; box-shadow: 0 0 18px 4px rgba(60, 201, 126, 0.55); opacity: 0;
+  animation: nexus-escaneo 1.6s ease-in-out 0.4s 1 both; }
+@keyframes nexus-escaneo { 0% { left: -2%; opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { left: 101%; opacity: 0; } }

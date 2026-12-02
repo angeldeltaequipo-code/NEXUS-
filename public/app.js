@@ -35,7 +35,7 @@ async function api(ruta, opciones = {}) {
 function toast(msg, tipo = 'ok') {
   const t = $('toast');
   t.textContent = msg;
-  t.className = `fixed bottom-4 right-4 z-50 rounded-lg px-4 py-3 text-sm shadow-lg ${tipo === 'error' ? 'bg-red-600 text-white' : 'bg-primary text-white'}`;
+  t.className = `fixed bottom-4 right-4 z-50 max-w-sm rounded-md px-4 py-3 text-sm font-medium ${tipo === 'error' ? 'bg-alerta text-white' : 'bg-placa text-placatinta'}`;
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.add('hidden'), 3500);
 }
@@ -51,12 +51,21 @@ function cerrarModal() {
   $('modal-cuerpo').innerHTML = '';
 }
 
+const motivoAlerta = (e) => String(e.estado || '').replace(/^LISTA NEGRA:\s*/i, '').replace(/^CLONACI[OÓ]N/i, 'Posible patente clonada');
 function badgeEstado(e) {
-  if (!e.nivel) return '<span class="badge-ok"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>ACCESO AUTORIZADO</span>';
+  if (!e.nivel) return '<span class="badge-ok">Autorizado</span>';
   const cls = e.nivel === 'CRITICA' ? 'badge-alerta' : 'badge-precaucion';
-  return `<span class="${cls} max-w-[15rem]" title="${esc(e.estado)}"><span class="truncate min-w-0">${esc(e.estado)}</span></span>`;
+  return `<span class="${cls} max-w-[15rem]" title="${esc(e.estado)}"><span class="truncate min-w-0">${esc(motivoAlerta(e))}</span></span>`;
 }
-const badgeNivel = (n) => (n === 'CRITICA' ? '<span class="badge-alerta">CRÍTICA</span>' : '<span class="badge-precaucion">PRECAUCIÓN</span>');
+const badgeNivel = (n) => (n === 'CRITICA' ? '<span class="badge-alerta">Crítica</span>' : '<span class="badge-precaucion">Precaución</span>');
+
+/** La patente dibujada como placa chilena: RJKT-83 → RJ·KT·83 */
+function placa(patente, extra = '') {
+  const p = String(patente || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const partes = p.length === 6 ? [p.slice(0, 2), p.slice(2, 4), p.slice(4)] : [p];
+  return `<span class="placa ${extra}" aria-label="Patente ${esc(p)}">${partes.map(esc).join('<i class="placa-sep"></i>')}</span>`;
+}
+window.NexusPlaca = placa;
 
 const COLORES = ['blanco', 'gris', 'negro', 'rojo', 'azul', 'verde', 'amarillo', 'naranjo', 'cafe', 'morado'];
 const NOMBRE_COLOR = { cafe: 'café' };
@@ -74,15 +83,31 @@ window.NexusMotivo = () => {
   return m;
 };
 
+const horaCorta = (iso) => new Date(iso).toLocaleTimeString('es-CL', { timeZone: TZ, hour12: false });
+/** Tarjeta de lectura en vivo */
+function tarjetaEvento(e) {
+  const tono = e.nivel === 'CRITICA' ? 'lectura-alerta' : e.nivel ? 'lectura-precaucion' : '';
+  const foto = e.foto ? `<button class="btn-mini mt-1" data-foto="${e.id}" data-patente="${esc(e.patente)}">Ver foto</button>` : '';
+  return `<li class="lectura ${tono}">
+    <div>${placa(e.patente, e.nivel === 'CRITICA' ? 'placa-alerta' : '')}</div>
+    <div class="min-w-0">
+      <p class="text-sm font-medium truncate">${e.nivel ? `<span class="${e.nivel === 'CRITICA' ? 'text-alerta' : 'text-precaucion'}">${esc(motivoAlerta(e))}</span>` : esc(e.pasaje || e.camara)}</p>
+      <p class="text-xs text-muted truncate flex items-center gap-1.5">${puntoColor(e.color)}${e.nivel ? esc(e.pasaje || e.camara) : esc(e.camara)}</p>
+      ${foto}
+    </div>
+    <div class="text-right"><p class="font-vial text-base font-medium tabular-nums">${horaCorta(e.timestamp)}</p><p class="text-[11px] text-muted">${esc(e.confianza)}</p></div>
+  </li>`;
+}
+
 function filaEvento(e, conUbicacion = true) {
-  const foto = e.foto ? ` <button class="btn-mini ml-1" data-foto="${e.id}" data-patente="${esc(e.patente)}" title="Ver foto de evidencia">📷</button>` : '';
-  return `<tr class="${e.nivel ? 'bg-red-50/50' : ''} hover:bg-slate-50">
-    <td class="td font-mono text-xs text-muted whitespace-nowrap">${fechaHora(e.timestamp)}</td>
-    <td class="td font-mono font-bold whitespace-nowrap">${puntoColor(e.color)}${esc(e.patente)}</td>
+  const foto = e.foto ? ` <button class="btn-mini ml-1" data-foto="${e.id}" data-patente="${esc(e.patente)}">Ver foto</button>` : '';
+  return `<tr class="${e.nivel ? 'bg-alerta/[0.07]' : ''} hover:bg-white/[0.03]">
+    <td class="td font-vial tracking-wide text-xs text-muted whitespace-nowrap">${fechaHora(e.timestamp)}</td>
+    <td class="td whitespace-nowrap"><span class="inline-flex items-center gap-2">${placa(e.patente)}${puntoColor(e.color)}</span></td>
     <td class="td">${badgeEstado(e)}${foto}</td>
     ${conUbicacion ? `<td class="td text-muted whitespace-nowrap">${esc(e.pasaje)}</td>` : ''}
     <td class="td"><span class="chip-cam" title="${esc(e.pasaje)}">${esc(e.camara)}</span></td>
-    <td class="td text-right font-mono text-xs">${esc(e.confianza)}</td></tr>`;
+    <td class="td text-right font-vial tracking-wide text-xs">${esc(e.confianza)}</td></tr>`;
 }
 
 // --------------------------------------------------------- alerta sonora
@@ -102,7 +127,13 @@ function beep() {
   } catch { /* el navegador puede bloquear audio sin interacción previa */ }
 }
 function actualizarBotonSonido() {
-  $('btn-sonido').innerHTML = sonidoActivo ? '🔔<span class="hidden sm:inline"> Sonido: activo</span>' : '🔕<span class="hidden sm:inline"> Sonido: apagado</span>';
+  $('btn-sonido').textContent = sonidoActivo ? 'Sonido activado' : 'Sonido apagado';
+  $('btn-sonido').setAttribute('aria-pressed', String(sonidoActivo));
+}
+function estadoSistema(ok) {
+  $('estado-texto').textContent = ok ? 'Operativo' : 'Sin conexión';
+  $('estado-sistema').className = `inline-flex items-center gap-2 text-sm font-medium ${ok ? 'text-ok' : 'text-alerta'}`;
+  $('estado-sistema').firstElementChild.className = `h-2 w-2 rounded-full ${ok ? 'bg-ok' : 'bg-alerta animate-pulse'}`;
 }
 
 // --------------------------------------------------------------- EN VIVO
@@ -111,24 +142,23 @@ async function refrescarVivo() {
     const [eventos, hotlist, resumen, camaras] = await Promise.all([
       api('/api/eventos'), api('/api/hotlist'), api('/api/resumen'), api('/api/camaras'),
     ]);
-    $('estado-texto').textContent = 'OPERATIVO';
-    $('estado-sistema').className = 'hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700';
+    estadoSistema(true);
 
     $('kpi-lecturas').textContent = resumen.lecturas24h.toLocaleString('es-CL');
     $('kpi-alertas').textContent = resumen.alertas24h;
     $('kpi-hotlist').textContent = resumen.hotlist;
     $('kpi-camaras').textContent = `${resumen.camarasOnline}/${resumen.camarasTotal}`;
-    $('kpi-camaras').className = `kpi-valor ${resumen.camarasTotal && resumen.camarasOnline < resumen.camarasTotal ? 'text-amber-600' : ''}`;
+    $('kpi-camaras').className = `kpi-valor ${resumen.camarasTotal && resumen.camarasOnline < resumen.camarasTotal ? 'text-precaucion' : 'text-ok'}`;
     $('kpi-confianza').textContent = resumen.confianzaPromedio != null ? `${resumen.confianzaPromedio}%` : '—';
 
     $('sin-eventos').classList.toggle('hidden', eventos.length > 0);
-    $('tabla-eventos').innerHTML = eventos.map((e) => filaEvento(e, false)).join('');
+    $('tabla-eventos').innerHTML = eventos.map(tarjetaEvento).join('');
 
     // Nueva alerta → banner + sonido
     const alertas = eventos.filter((e) => e.nivel);
     const ultima = alertas[0];
     if (ultima && ultimoIdAlerta !== null && ultima.id > ultimoIdAlerta) {
-      $('banner-texto').textContent = `${ultima.nivel === 'CRITICA' ? 'ALERTA CRÍTICA' : 'PRECAUCIÓN'}: ${ultima.patente} — ${ultima.estado.replace('LISTA NEGRA: ', '')} · ${ultima.pasaje} (${ultima.camara})`;
+      $('banner-texto').textContent = `${ultima.nivel === 'CRITICA' ? 'Alerta crítica' : 'Precaución'}: ${ultima.patente}, ${motivoAlerta(ultima)}, en ${ultima.pasaje || ultima.camara}`;
       $('banner').classList.remove('hidden');
       beep();
     }
@@ -137,22 +167,21 @@ async function refrescarVivo() {
     $('lista-hotlist').innerHTML = hotlist.length ? hotlist.map((h) => `
       <li class="px-5 py-3 flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="font-mono font-bold text-sm">${esc(h.patente)}</p>
-          <p class="text-xs text-muted truncate">${esc(h.motivo)}${h.vence ? ` · vence ${esc(h.vence)}` : ''}</p>
+          ${placa(h.patente)}
+          <p class="text-xs text-muted truncate mt-1.5">${esc(h.motivo)}${h.vence ? `, vence el ${esc(h.vence)}` : ''}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">${badgeNivel(h.nivel)}
-          <button class="btn-mini" data-quitar="${esc(h.patente)}" title="Quitar de la hotlist">✕</button></div>
-      </li>`).join('') : '<li class="px-5 py-6 text-center text-sm text-muted">Sin encargos registrados</li>';
+          <button class="btn-mini" data-quitar="${esc(h.patente)}" title="Quitar de la lista">Quitar</button></div>
+      </li>`).join('') : '<li class="px-5 py-8 text-center text-sm text-muted">No hay vehículos buscados. Agregue el primero con el formulario.</li>';
 
     $('lista-camaras-vivo').innerHTML = camaras.length ? camaras.map((c) => `
       <li class="px-5 py-3 flex items-center justify-between gap-3">
         <div class="min-w-0"><p class="text-sm font-medium truncate">${esc(c.nombre)} <span class="chip-cam">${esc(c.id)}</span></p>
-        <p class="text-xs text-muted truncate">${esc(c.ubicacion)} · ${haceCuanto(c.ultimo_contacto)}</p></div>
-        ${!c.activa ? '<span class="badge-gris">DESACTIVADA</span>' : c.online ? '<span class="badge-ok">EN LÍNEA</span>' : '<span class="badge-alerta">SIN SEÑAL</span>'}
+        <p class="text-xs text-muted truncate">${esc(c.ubicacion)}, ${haceCuanto(c.ultimo_contacto)}</p></div>
+        ${!c.activa ? '<span class="badge-gris">Desactivada</span>' : c.online ? '<span class="badge-ok">En línea</span>' : '<span class="badge-alerta">Sin señal</span>'}
       </li>`).join('') : '<li class="px-5 py-6 text-center text-sm text-muted">Sin cámaras. Regístrelas en la pestaña Cámaras.</li>';
   } catch (e) {
-    $('estado-texto').textContent = 'SIN CONEXIÓN';
-    $('estado-sistema').className = 'inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-3 py-1 text-xs font-medium text-red-700';
+    estadoSistema(false);
   }
 }
 
@@ -182,7 +211,7 @@ document.addEventListener('click', async (ev) => {
       const r = await fetch(`/api/eventos/${foto.dataset.foto}/foto`);
       if (!r.ok) throw new Error('No se pudo cargar la foto');
       const url = URL.createObjectURL(await r.blob());
-      abrirModal(`Evidencia · ${foto.dataset.patente}`, `<img src="${url}" alt="Foto de evidencia" class="w-full rounded-lg border border-slate-200">
+      abrirModal(`Evidencia · ${foto.dataset.patente}`, `<img src="${url}" alt="Foto de evidencia" class="w-full rounded-lg border border-linea">
         <p class="text-xs text-muted mt-3">Acceso registrado en auditoría. No difunda esta imagen fuera de la finalidad de seguridad.</p>`);
     } catch (e) { toast(e.message, 'error'); }
   }
@@ -244,14 +273,14 @@ $('form-busqueda').addEventListener('submit', async (ev) => {
     $('res-busqueda').classList.remove('hidden');
     $('res-busqueda-n').textContent = `${r.resultados.length} lecturas · ${r.patentes} patentes distintas${r.limite ? ' · se muestran las 1.000 más recientes' : ''}`;
     $('tabla-busqueda').innerHTML = r.resultados.map((e) => `
-      <tr class="${e.nivel ? 'bg-red-50/50' : ''} hover:bg-slate-50">
-        <td class="td font-mono text-xs text-muted whitespace-nowrap">${fechaHora(e.timestamp)}</td>
-        <td class="td font-mono font-bold whitespace-nowrap"><button class="hover:underline" data-rastrear-inv="${esc(e.patente)}" title="Rastrear en el mapa">${esc(e.patente)}</button></td>
+      <tr class="${e.nivel ? 'bg-alerta/[0.07]' : ''} hover:bg-white/[0.03]">
+        <td class="td font-vial tracking-wide text-xs text-muted whitespace-nowrap">${fechaHora(e.timestamp)}</td>
+        <td class="td font-vial tracking-wide font-bold whitespace-nowrap"><button class="hover:underline" data-rastrear-inv="${esc(e.patente)}" title="Rastrear en el mapa">${esc(e.patente)}</button></td>
         <td class="td whitespace-nowrap">${e.color ? `${puntoColor(e.color)}${esc(NOMBRE_COLOR[e.color] || e.color)}` : '<span class="text-muted">—</span>'}</td>
         <td class="td">${badgeEstado(e)}${e.foto ? ` <button class="btn-mini ml-1" data-foto="${e.id}" data-patente="${esc(e.patente)}">📷</button>` : ''}</td>
         <td class="td text-muted whitespace-nowrap">${esc(e.comuna || e.pasaje)}</td>
         <td class="td"><span class="chip-cam">${esc(e.camara)}</span></td>
-        <td class="td text-right font-mono text-xs">${esc(e.confianza)}</td>
+        <td class="td text-right font-vial tracking-wide text-xs">${esc(e.confianza)}</td>
       </tr>`).join('') || '<tr><td colspan="7" class="td text-center text-muted py-8">Sin resultados</td></tr>';
   } catch (e) { toast(e.message, 'error'); }
 });
@@ -296,8 +325,8 @@ $('form-lugares').addEventListener('submit', async (ev) => {
     const r = await api('/api/busqueda/lugares', { method: 'POST', body: { lugares, motivo } });
     $('res-lugares').innerHTML = r.resultado.length ? `
       <p class="text-sm font-semibold mt-2">${r.resultado.length} vehículo(s) estuvieron en todos los lugares</p>
-      <ul class="divide-y divide-slate-100">${r.resultado.map((v) => `
-        <li class="py-2"><button class="font-mono font-bold hover:underline" data-rastrear-inv="${esc(v.patente)}">${esc(v.patente)}</button>
+      <ul class="divide-y divide-linea">${r.resultado.map((v) => `
+        <li class="py-2"><button class="font-vial tracking-wide font-bold hover:underline" data-rastrear-inv="${esc(v.patente)}">${esc(v.patente)}</button>
           <p class="text-xs text-muted">${v.avistamientos.map((a) => `L${a.lugar}: ${esc(a.comuna || '')} ${esc(a.camara)} ${hora(a.timestamp)}`).join(' · ')}</p></li>`).join('')}
       </ul>` : '<p class="text-sm text-muted mt-2">Ningún vehículo coincide en todos los lugares.</p>';
   } catch (e) { toast(e.message, 'error'); }
@@ -313,9 +342,9 @@ $('form-convoy').addEventListener('submit', async (ev) => {
     $('res-convoy').innerHTML = !r.lecturasObjetivo ? `<p class="text-sm text-muted mt-2">${esc(r.patente)} no tiene lecturas en los últimos 7 días.</p>`
       : r.resultado.length ? `
       <p class="text-sm font-semibold mt-2">${r.resultado.length} vehículo(s) viajan con ${esc(r.patente)} <span class="font-normal text-muted">(${r.lecturasObjetivo} lecturas analizadas)</span></p>
-      <ul class="divide-y divide-slate-100">${r.resultado.map((v) => `
+      <ul class="divide-y divide-linea">${r.resultado.map((v) => `
         <li class="py-2"><div class="flex items-center justify-between gap-2">
-          <button class="font-mono font-bold hover:underline" data-rastrear-inv="${esc(v.patente)}">${puntoColor(v.color)}${esc(v.patente)}</button>
+          <button class="font-vial tracking-wide font-bold hover:underline" data-rastrear-inv="${esc(v.patente)}">${puntoColor(v.color)}${esc(v.patente)}</button>
           <span class="badge-precaucion">${v.coincidencias} cámaras</span></div>
           <p class="text-xs text-muted mt-0.5">${v.avistamientos.map((a) => `${esc(a.comuna || a.camara)} (${a.diferenciaSeg >= 0 ? '+' : ''}${a.diferenciaSeg} s)`).join(' · ')}</p></li>`).join('')}
       </ul>` : `<p class="text-sm text-muted mt-2">Sin acompañantes frecuentes (${r.lecturasObjetivo} lecturas analizadas).</p>`;
@@ -337,11 +366,11 @@ async function cargarCamaras() {
   $('camaras-vacio').classList.toggle('hidden', camaras.length > 0);
   const admin = yo.rol === 'admin';
   $('tabla-camaras').innerHTML = camaras.map((c) => `
-    <tr class="hover:bg-slate-50">
-      <td class="td font-mono font-semibold">${esc(c.id)}</td><td class="td">${esc(c.nombre)}</td>
+    <tr class="hover:bg-white/[0.03]">
+      <td class="td font-vial tracking-wide font-semibold">${esc(c.id)}</td><td class="td">${esc(c.nombre)}</td>
       <td class="td text-muted">${esc(c.comuna || c.ubicacion)}${c.region ? `<span class="block text-xs">${esc(c.region)}</span>` : ''}</td>
-      <td class="td text-xs whitespace-nowrap">${esc(ETIQ_CON[c.conectividad] || c.conectividad)} · ${c.energia === 'solar' ? 'Solar' : 'Red'}${c.telemetria && c.telemetria.bateria_pct != null ? ` · <span class="${c.bateria_baja ? 'text-amber-600 font-semibold' : ''}">${c.telemetria.bateria_pct}%</span>` : ''}${c.lat == null ? ' · <span class="text-amber-600">sin coordenadas</span>' : ''}</td>
-      <td class="td">${!c.activa ? '<span class="badge-gris">DESACTIVADA</span>' : c.online ? '<span class="badge-ok">EN LÍNEA</span>' : '<span class="badge-alerta">SIN SEÑAL</span>'}</td>
+      <td class="td text-xs whitespace-nowrap">${esc(ETIQ_CON[c.conectividad] || c.conectividad)} · ${c.energia === 'solar' ? 'Solar' : 'Red'}${c.telemetria && c.telemetria.bateria_pct != null ? ` · <span class="${c.bateria_baja ? 'text-precaucion font-semibold' : ''}">${c.telemetria.bateria_pct}%</span>` : ''}${c.lat == null ? ' · <span class="text-precaucion">sin coordenadas</span>' : ''}</td>
+      <td class="td">${!c.activa ? '<span class="badge-gris">Desactivada</span>' : c.online ? '<span class="badge-ok">En línea</span>' : '<span class="badge-alerta">Sin señal</span>'}</td>
       <td class="td text-muted text-xs">${haceCuanto(c.ultimo_contacto)}</td>
       ${admin ? `<td class="td text-right whitespace-nowrap">
         <button class="btn-mini" data-rotar="${esc(c.id)}">Nueva clave</button>
@@ -390,12 +419,12 @@ document.addEventListener('click', async (ev) => {
 async function cargarUsuarios() {
   const us = await api('/api/usuarios');
   $('tabla-usuarios').innerHTML = us.map((u) => `
-    <tr class="hover:bg-slate-50">
+    <tr class="hover:bg-white/[0.03]">
       <td class="td font-medium">${esc(u.usuario)}</td>
-      <td class="td">${u.rol === 'admin' ? '<span class="badge-precaucion">ADMIN</span>' : '<span class="badge-gris">OPERADOR</span>'}</td>
+      <td class="td">${u.rol === 'admin' ? '<span class="badge-precaucion">Admin</span>' : '<span class="badge-gris">Operador</span>'}</td>
       <td class="td text-sm">${u.comuna ? esc(u.comuna) : '<span class="text-muted">Nacional</span>'}</td>
-      <td class="td">${u.activo ? '<span class="badge-ok">ACTIVO</span>' : '<span class="badge-gris">INACTIVO</span>'}</td>
-      <td class="td"><div class="flex flex-wrap gap-1">${u.dosFactores ? '<span class="badge-ok">2 PASOS</span>' : `<span class="${u.rol === 'admin' ? 'badge-alerta' : 'badge-gris'}">SIN 2 PASOS</span>`}${u.bloqueado ? '<span class="badge-alerta">BLOQUEADO</span>' : ''}</div></td>
+      <td class="td">${u.activo ? '<span class="badge-ok">Activo</span>' : '<span class="badge-gris">Inactivo</span>'}</td>
+      <td class="td"><div class="flex flex-wrap gap-1">${u.dosFactores ? '<span class="badge-ok">2 pasos</span>' : `<span class="${u.rol === 'admin' ? 'badge-alerta' : 'badge-gris'}">Sin 2 pasos</span>`}${u.bloqueado ? '<span class="badge-alerta">Bloqueado</span>' : ''}</div></td>
       <td class="td text-muted text-xs">${u.ultimo_login ? fechaHora(u.ultimo_login) : '—'}</td>
       <td class="td text-right whitespace-nowrap">${u.id !== yo.id ? `
         ${u.bloqueado ? `<button class="btn-mini" data-usr-accion="desbloquear" data-id="${u.id}">Desbloquear</button>` : ''}
@@ -451,16 +480,16 @@ async function abrirSeguridad({ obligatorio = false } = {}) {
   const s = await api('/api/yo/seguridad');
   const dosPasos = s.dosFactores
     ? `<div class="flex items-start justify-between gap-4">
-         <div><p class="font-medium text-emerald-700">✓ Activa</p>
-         <p class="text-xs text-muted mt-1">Quedan ${s.codigosRestantes} códigos de recuperación.${s.codigosRestantes < 3 ? ' <b class="text-red-700">Pocos: reinicie la verificación para obtener nuevos.</b>' : ''}</p></div>
-         ${s.dosFactoresObligatorio ? '<span class="badge-gris">OBLIGATORIA</span>' : '<button id="seg-desactivar" class="btn-mini">Desactivar</button>'}
+         <div><p class="font-medium text-ok">✓ Activa</p>
+         <p class="text-xs text-muted mt-1">Quedan ${s.codigosRestantes} códigos de recuperación.${s.codigosRestantes < 3 ? ' <b class="text-alerta">Pocos: reinicie la verificación para obtener nuevos.</b>' : ''}</p></div>
+         ${s.dosFactoresObligatorio ? '<span class="badge-gris">Obligatoria</span>' : '<button id="seg-desactivar" class="btn-mini">Desactivar</button>'}
        </div>`
     : `<p class="text-sm">${obligatorio ? '<b>Como administrador debe activarla antes de continuar.</b> ' : ''}Además de la contraseña, se pedirá un código de 6 dígitos de una app en su celular (Google Authenticator, Microsoft Authenticator, Authy…).</p>
        <form id="seg-iniciar" class="mt-3 flex gap-2"><input id="seg-pass" type="password" required placeholder="Su contraseña" class="input" autocomplete="current-password"><button class="btn-primario whitespace-nowrap">Activar</button></form>
        <div id="seg-paso2" class="hidden mt-4"></div>`;
   const sesiones = s.sesiones.map((x) => `
-    <tr><td class="td">${esc(equipo(x.agente))}${x.actual ? ' <span class="badge-ok">ESTA</span>' : ''}</td>
-    <td class="td font-mono text-xs">${esc(x.ip || '—')}</td><td class="td text-xs text-muted">${fechaHora(x.ultimo_uso || x.creada)}</td>
+    <tr><td class="td">${esc(equipo(x.agente))}${x.actual ? ' <span class="badge-ok">Esta sesión</span>' : ''}</td>
+    <td class="td font-vial tracking-wide text-xs">${esc(x.ip || '—')}</td><td class="td text-xs text-muted">${fechaHora(x.ultimo_uso || x.creada)}</td>
     <td class="td text-right">${x.actual ? '' : `<button class="btn-mini" data-cerrar-sesion="${x.id}">Cerrar</button>`}</td></tr>`).join('');
   abrirModal(obligatorio ? 'Active la verificación en dos pasos' : 'Seguridad de la cuenta', `
     <div class="space-y-6 max-w-xl">
@@ -468,7 +497,7 @@ async function abrirSeguridad({ obligatorio = false } = {}) {
       ${obligatorio ? '' : `<section>
         <div class="flex items-center justify-between mb-2"><h4 class="kpi-label">Sesiones abiertas</h4>
         ${s.sesiones.length > 1 ? '<button id="seg-cerrar-otras" class="btn-mini">Cerrar las demás</button>' : ''}</div>
-        <table class="w-full text-sm"><tbody class="divide-y divide-slate-100">${sesiones}</tbody></table>
+        <table class="w-full text-sm"><tbody class="divide-y divide-linea">${sesiones}</tbody></table>
         <p class="text-xs text-muted mt-2">Las sesiones se cierran solas tras ${s.inactividadMin} min sin uso.
         Último ingreso: ${s.ultimoLogin ? fechaHora(s.ultimoLogin) : '—'}${s.ultimoIp ? ` desde ${esc(s.ultimoIp)}` : ''}.</p>
       </section>`}
@@ -488,9 +517,9 @@ async function abrirSeguridad({ obligatorio = false } = {}) {
           <img src="${r.qr}" alt="Código QR" class="w-44 h-44 border border-slate-200 rounded-lg p-1 bg-white">
           <div class="text-sm space-y-2">
             <p>1. Escanee el código con su app de autenticación.</p>
-            <p class="text-xs text-muted">¿No puede escanear? Ingrese esta clave:<br><code class="font-mono text-xs break-all select-all">${esc(r.secreto.replace(/(.{4})/g, '$1 ').trim())}</code></p>
+            <p class="text-xs text-muted">¿No puede escanear? Ingrese esta clave:<br><code class="font-vial tracking-wide text-xs break-all select-all">${esc(r.secreto.replace(/(.{4})/g, '$1 ').trim())}</code></p>
             <p>2. Escriba el código de 6 dígitos que muestra:</p>
-            <form id="seg-activar" class="flex gap-2"><input id="seg-codigo" inputmode="numeric" maxlength="6" required placeholder="123456" class="input font-mono tracking-widest" autocomplete="one-time-code"><button class="btn-primario">Confirmar</button></form>
+            <form id="seg-activar" class="flex gap-2"><input id="seg-codigo" inputmode="numeric" maxlength="6" required placeholder="123456" class="input font-vial tracking-wide tracking-widest" autocomplete="one-time-code"><button class="btn-primario">Confirmar</button></form>
           </div>
         </div>`;
       $('seg-codigo').focus();
@@ -505,7 +534,7 @@ async function abrirSeguridad({ obligatorio = false } = {}) {
   });
   $('seg-desactivar')?.addEventListener('click', () => {
     $('seg-desactivar').outerHTML = `<form id="seg-off" class="space-y-2 w-56"><input id="off-pass" type="password" required placeholder="Contraseña" class="input">
-      <input id="off-cod" required placeholder="Código" class="input font-mono"><button class="btn-mini w-full">Confirmar desactivación</button></form>`;
+      <input id="off-cod" required placeholder="Código" class="input font-vial tracking-wide"><button class="btn-mini w-full">Confirmar desactivación</button></form>`;
     $('seg-off').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       try { await api('/api/yo/2fa/desactivar', { method: 'POST', body: { password: $('off-pass').value, codigo: $('off-cod').value } }); toast('Verificación en dos pasos desactivada'); abrirSeguridad(); }
@@ -524,8 +553,8 @@ function mostrarCodigos(codigos) {
   $('modal-titulo').textContent = 'Guarde sus códigos de recuperación';
   $('modal-cuerpo').innerHTML = `
     <div class="max-w-md space-y-4">
-      <p class="text-sm">La verificación en dos pasos quedó <b class="text-emerald-700">activa</b>. Si pierde el celular, podrá entrar con uno de estos códigos (cada uno sirve una vez). <b>No se volverán a mostrar.</b></p>
-      <div class="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 border border-slate-200 p-4 font-mono text-sm text-center">${codigos.map((c) => `<span>${esc(c)}</span>`).join('')}</div>
+      <p class="text-sm">La verificación en dos pasos quedó <b class="text-ok">activa</b>. Si pierde el celular, podrá entrar con uno de estos códigos (cada uno sirve una vez). <b>No se volverán a mostrar.</b></p>
+      <div class="grid grid-cols-2 gap-2 rounded-lg bg-noche border border-linea p-4 font-vial tracking-wide text-sm text-center">${codigos.map((c) => `<span>${esc(c)}</span>`).join('')}</div>
       <div class="flex gap-2"><button id="cod-descargar" class="btn-mini">Descargar .txt</button><button id="cod-listo" class="btn-primario flex-1">Ya los guardé</button></div>
     </div>`;
   $('cod-descargar').addEventListener('click', () => {
@@ -548,16 +577,16 @@ async function cargarRed() {
   const [c, nodos] = await Promise.all([api('/api/config'), api('/api/nodos')]);
   const f = c.federacion;
   $('red-estado').innerHTML = f.hub
-    ? `Este servidor es un <b>nodo comunal</b> conectado al hub <span class="font-mono">${esc(f.hub)}</span>.
+    ? `Este servidor es un <b>nodo comunal</b> conectado al hub <span class="font-vial tracking-wide">${esc(f.hub)}</span>.
        Encargos nacionales recibidos: <b>${f.hotlistNacional}</b> · alertas pendientes de envío: <b>${f.pendientes}</b>
-       ${f.ultimaSync ? ` · última sincronización ${haceCuanto(f.ultimaSync)}` : ''}${f.error ? ` · <span class="text-red-700">${esc(f.error)}</span>` : ''}`
+       ${f.ultimaSync ? ` · última sincronización ${haceCuanto(f.ultimaSync)}` : ''}${f.error ? ` · <span class="text-alerta">${esc(f.error)}</span>` : ''}`
     : `Este servidor funciona como <b>servidor principal</b>${nodos.length ? ` de una red de ${nodos.length} municipio(s)` : ''}. Los encargos que registre aquí se comparten con todos los municipios conectados, y sus alertas llegan a este panel.`;
   $('nodos-vacio').classList.toggle('hidden', nodos.length > 0);
   $('tabla-nodos').innerHTML = nodos.map((n) => `
-    <tr class="hover:bg-slate-50">
-      <td class="td font-mono font-semibold">${esc(n.id)}</td><td class="td">${esc(n.nombre)}</td>
+    <tr class="hover:bg-white/[0.03]">
+      <td class="td font-vial tracking-wide font-semibold">${esc(n.id)}</td><td class="td">${esc(n.nombre)}</td>
       <td class="td text-muted">${esc([n.comuna, n.region].filter(Boolean).join(', '))}</td>
-      <td class="td">${!n.activo ? '<span class="badge-gris">DESACTIVADO</span>' : n.online ? '<span class="badge-ok">CONECTADO</span>' : '<span class="badge-alerta">SIN CONTACTO</span>'}</td>
+      <td class="td">${!n.activo ? '<span class="badge-gris">Desactivado</span>' : n.online ? '<span class="badge-ok">Conectado</span>' : '<span class="badge-alerta">Sin contacto</span>'}</td>
       <td class="td text-xs text-muted">${haceCuanto(n.ultimo_contacto)}</td>
       <td class="td text-right"><button class="btn-mini" data-toggle-nodo="${esc(n.id)}" data-activo="${n.activo}">${n.activo ? 'Desactivar' : 'Activar'}</button></td>
     </tr>`).join('');
@@ -582,9 +611,9 @@ document.addEventListener('click', async (ev) => {
 async function cargarAuditoria() {
   const filas = await api('/api/auditoria');
   $('tabla-auditoria').innerHTML = filas.map((a) => `
-    <tr class="hover:bg-slate-50">
-      <td class="td font-mono text-xs text-muted whitespace-nowrap">${fechaHora(a.ts)}</td>
-      <td class="td">${esc(a.usuario)}</td><td class="td font-mono text-xs">${esc(a.accion)}</td>
+    <tr class="hover:bg-white/[0.03]">
+      <td class="td font-vial tracking-wide text-xs text-muted whitespace-nowrap">${fechaHora(a.ts)}</td>
+      <td class="td">${esc(a.usuario)}</td><td class="td font-vial tracking-wide text-xs">${esc(a.accion)}</td>
       <td class="td text-xs text-muted break-all">${esc(a.detalle)}</td><td class="td text-xs text-muted">${esc(a.ip)}</td>
     </tr>`).join('');
 }
@@ -593,7 +622,7 @@ $('btn-verificar-auditoria').addEventListener('click', async () => {
   const caja = $('auditoria-integridad');
   try {
     const r = await api('/api/auditoria/verificar');
-    caja.className = `mx-5 mt-4 rounded-lg border px-4 py-3 text-sm ${r.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-300 bg-red-50 text-red-900'}`;
+    caja.className = `mx-5 mt-4 rounded-lg border px-4 py-3 text-sm ${r.ok ? 'border-ok/30 bg-ok/10 text-emerald-100' : 'border-alerta/50 bg-alerta/10 text-red-100'}`;
     caja.innerHTML = r.ok
       ? `✓ <b>Bitácora íntegra.</b> ${r.registros} registros firmados verificados; ninguno fue alterado ni borrado.`
       : `⚠ <b>Bitácora alterada</b> en el registro #${esc(r.rotoEn)}: ${esc(r.razon)}. Conserve una copia del equipo y revise los accesos al servidor.`;
@@ -602,8 +631,13 @@ $('btn-verificar-auditoria').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
+const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
 function cambiarTab(tab) {
   tabActual = tab;
+  $('titulo-vista').textContent = TITULOS[tab] || '';
+  // Un solo mapa, que se muestra en "En vivo" o en "Mapa y rastreo"
+  const hueco = tab === 'vivo' ? $('hueco-vivo') : tab === 'mapa' ? $('hueco-mapa') : null;
+  if (hueco && $('mapa-div').parentElement !== hueco) hueco.appendChild($('mapa-div'));
   $('barra-motivo').classList.toggle('hidden', !['mapa', 'historial', 'investigacion'].includes(tab));
   if (tab === 'investigacion') cargarInvestigacion().catch((e) => toast(e.message, 'error'));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
@@ -613,9 +647,19 @@ function cambiarTab(tab) {
   if (tab === 'auditoria') cargarAuditoria().catch((e) => toast(e.message, 'error'));
   if (tab === 'historial') cargarCamaras().catch(() => {});
   if (tab === 'red') cargarRed().catch((e) => toast(e.message, 'error'));
-  if (tab === 'mapa') window.NexusMapa.iniciar().then(() => window.NexusMapa.refrescar()).catch((e) => toast(e.message, 'error'));
+  if (hueco) window.NexusMapa.iniciar().then(() => window.NexusMapa.refrescar()).catch((e) => toast(e.message, 'error'));
 }
 $('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tab]'); if (b) cambiarTab(b.dataset.tab); });
+
+// Búsqueda rápida: rastrear una patente desde cualquier vista
+$('form-buscar-global').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const p = $('buscar-global').value.trim();
+  if (!p) return;
+  cambiarTab('mapa');
+  $('ruta-patente').value = p;
+  window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(p));
+});
 
 $('banner-cerrar').addEventListener('click', () => $('banner').classList.add('hidden'));
 $('modal-cerrar').addEventListener('click', () => { if (!modalObligatorio) cerrarModal(); });
@@ -649,7 +693,7 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
 
 (async function iniciar() {
   try { yo = await api('/api/yo'); } catch { return; }
-  $('btn-usuario').innerHTML = `${esc(yo.usuario)}<span class="hidden sm:inline"> · ${yo.rol === 'admin' ? 'Admin' : 'Operador'}</span> ▾`;
+  $('btn-usuario').innerHTML = `${esc(yo.usuario)}<span class="hidden sm:inline text-muted"> (${yo.rol === 'admin' ? 'administrador' : 'operador'})</span>`;
   if (yo.falta2fa) { abrirSeguridad({ obligatorio: true }).catch((e) => toast(e.message, 'error')); return; }
   if (yo.rol !== 'admin') document.querySelectorAll('.solo-admin').forEach((el) => el.classList.add('hidden'));
   if (yo.rol !== 'admin' || yo.comuna) document.querySelectorAll('.solo-nacional').forEach((el) => el.classList.add('hidden'));
@@ -666,10 +710,10 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
     }
     $('b-color').innerHTML = '<option value="">Cualquiera</option>' + c.colores.map((x) => `<option value="${x}">${NOMBRE_COLOR[x] || x}</option>`).join('');
     if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
-    $('subtitulo').textContent = `Centro de Comando · ${c.nodo}${yo.comuna ? ` · ${yo.comuna}` : ''}`;
-    $('pie').textContent = `${c.nodo} · NEXUS-LPR v${c.version}${yo.comuna ? ` · Alcance: ${yo.comuna}` : ''} · Retención: ${c.retencionDias} días (alertas ${c.retencionAlertasDias}) · Telegram: ${c.telegram ? 'activo' : 'no configurado'}`;
+    $('subtitulo').textContent = `${c.nodo}${yo.comuna ? `, comuna de ${yo.comuna}` : ''}`;
+    $('pie').innerHTML = `${esc(c.nodo)}, versión ${esc(c.version)}<br>Lecturas guardadas ${c.retencionDias} días; alertas ${c.retencionAlertasDias} días.<br>Avisos por Telegram ${c.telegram ? 'activos' : 'sin configurar'}.`;
   } catch { /* opcional */ }
   refrescarVivo();
   setInterval(() => { if (tabActual === 'vivo' && !document.hidden) refrescarVivo(); }, 2000);
-  setInterval(() => { if (tabActual === 'mapa' && !document.hidden) window.NexusMapa.refrescar(); }, 5000);
+  setInterval(() => { if (['vivo', 'mapa'].includes(tabActual) && !document.hidden) window.NexusMapa.refrescar(); }, 5000);
 })();
