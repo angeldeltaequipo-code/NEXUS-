@@ -248,7 +248,8 @@
 
     <section id="tab-panorama" class="panel hidden space-y-6">
       <div class="flex items-center justify-between gap-4 flex-wrap">
-        <p class="text-sm text-muted max-w-2xl">Lo que vio la red, en cifras. Solo conteos: para ver un vehículo hay que rastrearlo con motivo.</p>
+        <div class="flex items-center gap-4 flex-wrap"><p class="text-sm text-muted max-w-2xl">Lo que vio la red, en cifras. Solo conteos: para ver un vehículo hay que rastrearlo con motivo.</p>
+        <a href="/informe.html" target="_blank" rel="noopener" class="btn-mini">Informe mensual imprimible</a></div>
         <div class="flex gap-1" role="group" aria-label="Período">
           <button class="btn-mini" data-dias="1">24 h</button><button class="btn-mini" data-dias="7">7 días</button><button class="btn-mini" data-dias="30">30 días</button>
         </div>
@@ -376,6 +377,17 @@
           <button class="btn-primario w-full">Buscar acompañantes</button>
           <div id="res-convoy"></div>
         </form>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2 class="font-vial text-lg font-semibold tracking-wide">Expedientes emitidos</h2>
+          <a href="/verificar.html" target="_blank" rel="noopener" class="btn-mini">Verificar un expediente</a>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead><tr class="thead"><th class="th">Folio</th><th class="th">Patente</th><th class="th">Motivo</th><th class="th">Emitido</th><th class="th text-right">Lecturas</th><th class="th"></th></tr></thead>
+          <tbody id="t-expedientes" class="divide-y divide-linea"></tbody>
+        </table></div>
+        <p id="expedientes-vacio" class="hidden px-5 py-8 text-center text-sm text-muted">Aún no hay expedientes. Se emiten desde Mapa y rastreo, con el N° de causa como motivo.</p>
       </div>
     </section>
 

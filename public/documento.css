@@ -79,3 +79,12 @@ p { margin: 0 0 10px; }
   h2 { break-after: avoid; }
   .tabla tr { break-inside: avoid; }
 }
+
+/* Informe mensual */
+.cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--linea); border: 1px solid var(--linea); margin-top: 24px; }
+.cifra { background: #fff; padding: 16px 14px; }
+.cifra strong { display: block; font: 700 32px/1 'Barlow Condensed', sans-serif; }
+.cifra span { display: block; color: var(--suave); font-size: 13px; margin-top: 6px; }
+.nota { color: var(--suave); font-size: 14px; margin-top: 10px; }
+.selector-mes { font: 400 15px 'Barlow', sans-serif; padding: 9px 10px; border: 1px solid #B9C4CE; border-radius: 6px; margin-right: 8px; }
+@media (max-width: 700px) { .cifras { grid-template-columns: 1fr 1fr; } }

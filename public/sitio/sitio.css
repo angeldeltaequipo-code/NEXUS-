@@ -55,8 +55,7 @@ p { margin: 0; }
 .acciones { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 40px; }
 .nota-demo { margin-top: 16px; color: var(--muted); font-size: 14px; }
 .portada-imagen { margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--linea);
-  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7); transform: perspective(2200px) rotateY(-4deg); transform-origin: left center; }
-@media (prefers-reduced-motion: reduce) { .portada-imagen { transform: none; } }
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7); }
 
 /* La placa: el único momento animado del sitio, una lectura del escáner al cargar */
 .placa-portada { position: relative; display: inline-flex; align-items: center; gap: 14px; margin-bottom: 40px;
@@ -151,6 +150,8 @@ p { margin: 0; }
 .pie { max-width: var(--ancho); margin: 0 auto; padding: 40px 24px 56px; border-top: 1px solid var(--linea); display: flex; align-items: center; gap: 28px; color: var(--muted); font-size: 14px; }
 .pie img { height: 22px; width: auto; }
 .pie-legal { margin-left: auto; }
+.pie-enlace { color: var(--muted); }
+.pie-enlace:hover { color: var(--tinta); }
 
 /* ------------------------------------------------------------- móvil */
 @media (max-width: 960px) {

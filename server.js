@@ -19,7 +19,7 @@ const seg = require('./lib/seguridad');
 const { registrarDrones } = require('./lib/drones');
 const { crearMando } = require('./lib/mando');
 const { registrarExpedientes } = require('./lib/expediente');
-const { registrarPanorama } = require('./lib/panorama');
+const { registrarPanorama, registrarInforme } = require('./lib/panorama');
 const { version } = require('./package.json');
 
 function crearApp(cfg, log = console) {
@@ -664,6 +664,7 @@ function crearApp(cfg, log = console) {
   // ---- expedientes de evidencia (Fiscalía) y su verificación pública
   registrarExpedientes(app, { db, cfg, sesion, alcance, conMotivo, auditar, seg, claves, normalizar, version });
   registrarPanorama(app, { db, cfg, sesion, alcance });
+  registrarInforme(app, { db, cfg, sesion, alcance, auditar });
 
   /** Rastreo: recorrido de una patente, con distancias, velocidades y tramos imposibles */
   app.get('/api/ruta', sesion, conMotivo, (req, res) => {

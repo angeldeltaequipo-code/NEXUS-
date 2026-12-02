@@ -357,6 +357,14 @@ async function cargarInvestigacion() {
   sel.innerHTML = '<option value="">Todas</option>' + camarasCache.map((c) => `<option value="${esc(c.id)}">${esc(c.id)}</option>`).join('');
   sel.value = actual;
   if (!$('lugares').children.length) { filaLugar(); filaLugar(); }
+  const exps = await api('/api/expedientes');
+  $('expedientes-vacio').classList.toggle('hidden', exps.length > 0);
+  $('t-expedientes').innerHTML = exps.map((x) => `<tr>
+    <td class="td font-vial tracking-wide">${esc(x.folio)}</td><td class="td">${placa(x.patente)}</td>
+    <td class="td text-muted max-w-[16rem] truncate" title="${esc(x.motivo)}">${esc(x.motivo)}</td>
+    <td class="td text-muted text-xs">${fechaHora(x.creado)}<span class="block">${esc(x.usuario)}</span></td>
+    <td class="td text-right">${x.lecturas}</td>
+    <td class="td text-right"><a class="btn-mini" href="/expediente.html?folio=${encodeURIComponent(x.folio)}" target="_blank" rel="noopener">Abrir</a></td></tr>`).join('');
 }
 
 // --------------------------------------------------------------- CÁMARAS
