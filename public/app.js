@@ -1014,8 +1014,49 @@ $('btn-verificar-auditoria').addEventListener('click', async () => {
   } catch (e) { toast(e.message, 'error'); }
 });
 
+// ----------------------------------------------------------------- DEFENSA
+const RAZON_TXT = { trampa: 'escaneo de rutas', ruta404: 'rutas inexistentes', auth: 'fuerza bruta', flood: 'inundación', cuerpo: 'cuerpo gigante', tipo: 'tipo inválido' };
+const nombreRazon = (r) => r.startsWith('inyeccion') ? `inyección (${r.split(':')[1] || ''})` : (RAZON_TXT[r] || r);
+async function cargarDefensa() {
+  const d = await api('/api/seguridad/defensa');
+  const c = d.centinela;
+  $('kd-vetadas').textContent = c.vetadasAhora;
+  $('kd-total').textContent = c.totalBloqueados;
+  $('kd-sospechosos').textContent = c.sospechosos.length;
+  $('kd-integridad').textContent = d.integridad.ok ? 'Íntegra' : 'Alterada';
+  $('kd-integridad').className = `kpi-valor ${d.integridad.ok ? 'text-ok' : 'text-alerta'}`;
+  $('vetadas-vacio').classList.toggle('hidden', c.vetadas.length > 0);
+  $('lista-vetadas').innerHTML = c.vetadas.map((v) => `
+    <li class="px-5 py-3 flex items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <p class="font-vial tracking-wide">${esc(v.ip)}</p>
+        <p class="text-xs text-muted">${v.razones.map(nombreRazon).join(', ')} · ${v.golpes} intentos · hasta ${hora(v.hasta)}${v.vetos > 1 ? ` · reincidente (${v.vetos})` : ''}</p>
+      </div>
+      <button class="btn-mini" data-levantar="${esc(v.ip)}">Levantar</button>
+    </li>`).join('');
+  $('ataques-vacio').classList.toggle('hidden', c.recientes.length > 0);
+  $('lista-ataques').innerHTML = c.recientes.map((a) => `
+    <li class="px-5 py-3">
+      <p class="text-sm"><span class="font-vial tracking-wide">${esc(a.ip)}</span> <span class="text-muted">bloqueada</span></p>
+      <p class="text-xs text-muted">${hora(a.desde)} · ${a.razones.map(nombreRazon).join(', ')}</p>
+    </li>`).join('');
+}
+document.addEventListener('click', async (ev) => {
+  const l = ev.target.closest('[data-levantar]');
+  if (!l) return;
+  if (!confirm(`¿Levantar el bloqueo de ${l.dataset.levantar}? Volverá a tener acceso.`)) return;
+  try { await api('/api/seguridad/levantar-veto', { method: 'POST', body: { ip: l.dataset.levantar } }); toast('Bloqueo levantado'); cargarDefensa(); }
+  catch (e) { toast(e.message, 'error'); }
+});
+$('btn-verificar-integridad').addEventListener('click', async () => {
+  try { const r = await api('/api/seguridad/verificar', { method: 'POST' });
+    toast(r.ok ? `Auditoría íntegra: ${r.registros} registros verificados` : `Auditoría alterada en #${r.rotoEn}`, r.ok ? 'ok' : 'error');
+    cargarDefensa();
+  } catch (e) { toast(e.message, 'error'); }
+});
+
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
+const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';
@@ -1032,6 +1073,7 @@ function cambiarTab(tab) {
   if (tab === 'camaras') cargarCamaras().catch((e) => toast(e.message, 'error'));
   if (tab === 'usuarios') cargarUsuarios().catch((e) => toast(e.message, 'error'));
   if (tab === 'auditoria') cargarAuditoria().catch((e) => toast(e.message, 'error'));
+  if (tab === 'defensa') cargarDefensa().catch((e) => toast(e.message, 'error'));
   if (tab === 'historial') cargarCamaras().catch(() => {});
   if (tab === 'red') cargarRed().catch((e) => toast(e.message, 'error'));
   if (hueco) window.NexusMapa.iniciar().then(() => window.NexusMapa.refrescar()).catch((e) => toast(e.message, 'error'));

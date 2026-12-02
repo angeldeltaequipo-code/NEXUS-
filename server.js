@@ -19,6 +19,7 @@ const seg = require('./lib/seguridad');
 const { registrarDrones } = require('./lib/drones');
 const { crearMando } = require('./lib/mando');
 const { crearPrediccion } = require('./lib/prediccion');
+const { crearCentinela } = require('./lib/centinela');
 const { registrarExpedientes } = require('./lib/expediente');
 const { registrarPanorama, registrarInforme } = require('./lib/panorama');
 const { version } = require('./package.json');
@@ -34,6 +35,10 @@ function crearApp(cfg, log = console) {
   const auth = crearAuth(db, cfg, claves.secretos);
   const notificador = crearNotificador(cfg, log);
   const mando = crearMando({ db, notificador, prediccion: crearPrediccion(db), demo: Boolean(cfg.demo) });
+  const centinela = crearCentinela({
+    listaBlanca: (process.env.IP_CONFIABLES || '').split(',').map((x) => x.trim()).filter(Boolean),
+    alHaberVeto: (ev) => { try { bitacora.registrar({ accion: 'CENTINELA_VETO', detalle: JSON.stringify(ev), ip: ev.ip }); } catch { /* */ } notificador.seguridad(`🛡️ Centinela bloqueó la IP ${ev.ip} (${ev.razones.join(', ')}).`); },
+  });
   const federacion = crearFederacion(cfg, db, log);
 
   // Primer arranque: crear administrador si no hay usuarios
@@ -100,6 +105,9 @@ function crearApp(cfg, log = console) {
     next();
   });
 
+  // Centinela: autodefensa activa (veta IPs atacantes). Va temprano para cortar antes de trabajar.
+  app.use(centinela.middleware());
+
   // Límite de peticiones: por IP para personas; por credencial para cámaras y nodos
   app.use('/api/', seg.limitador({
     max: cfg.limitePeticionesMin ?? 600,
@@ -115,6 +123,7 @@ function crearApp(cfg, log = console) {
   // JSON malformado → 400 en vez de caída
   app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON inválido' });
+    if (err.type === 'entity.too.large') { if (req.ip) centinela.señal(req.ip, 'cuerpo'); return res.status(413).json({ error: 'La solicitud es demasiado grande.' }); }
     next(err);
   });
 
@@ -145,6 +154,7 @@ function crearApp(cfg, log = console) {
     if (!r.ok) {
       if (r.requiere2fa && !r.codigoMalo) return res.status(401).json({ requiere2fa: true, error: 'Ingrese el código de su app de autenticación' });
       auth.registrarFallo(req.ip);
+      centinela.señal(req.ip, 'auth');
       req.usuario = null;
       auditar(req, r.codigoMalo ? 'LOGIN_2FA_FALLIDO' : 'LOGIN_FALLIDO', { usuario: String(usuario || '').slice(0, 32), bloqueada: Boolean(r.bloqueada || r.bloqueadaAhora) });
       if (r.bloqueadaAhora) {
@@ -702,6 +712,17 @@ function crearApp(cfg, log = console) {
   registrarDrones(app, { db, cfg, auth, sesion, alcance, auditar, conMotivo, notificador, seg, claves, express, mando });
   // ---- mando: incidentes, unidades en terreno y despacho
   mando.registrarRutas(app, { auth, sesion, alcance, auditar });
+
+  // ---- Vigía de integridad: revisa periódicamente que la auditoría no haya sido alterada
+  let integridadActual = { ok: true, registros: 0, revisado: null };
+  function revisarIntegridad() {
+    const r = bitacora.verificar();
+    integridadActual = { ...r, revisado: new Date().toISOString() };
+    if (!r.ok) notificador.seguridad(`🚨 Vigía: la bitácora de auditoría no supera la verificación (registro #${r.rotoEn}: ${r.razon}).`);
+    return integridadActual;
+  }
+  revisarIntegridad();
+  { const tmp = setInterval(revisarIntegridad, 10 * 60e3); tmp.unref(); }
   // ---- expedientes de evidencia (Fiscalía) y su verificación pública
   registrarExpedientes(app, { db, cfg, sesion, alcance, conMotivo, auditar, seg, claves, normalizar, version });
   registrarPanorama(app, { db, cfg, sesion, alcance });
@@ -774,6 +795,22 @@ function crearApp(cfg, log = console) {
     auth.revocarOtras(req.usuario.id, req.sessionToken); // cierra la sesión en los demás equipos
     auditar(req, 'PASSWORD_CAMBIO');
     res.json({ ok: true });
+  });
+
+  // ---- Tablero de defensa: estado del centinela + integridad de la auditoría
+  app.get('/api/seguridad/defensa', soloAdminNacional, (req, res) => {
+    res.json({ centinela: centinela.estado(), integridad: integridadActual });
+  });
+  app.post('/api/seguridad/verificar', soloAdminNacional, (req, res) => {
+    const r = revisarIntegridad();
+    auditar(req, 'INTEGRIDAD_VERIFICAR', { ok: r.ok, registros: r.registros });
+    res.json(r);
+  });
+  app.post('/api/seguridad/levantar-veto', soloAdminNacional, (req, res) => {
+    const ip = String(req.body?.ip || '');
+    const ok = centinela.levantarVeto(ip);
+    if (ok) auditar(req, 'CENTINELA_LEVANTAR_VETO', { ip });
+    res.json({ ok });
   });
 
   /** Verifica que la bitácora no haya sido alterada (cadena HMAC completa) */
@@ -934,7 +971,7 @@ function crearApp(cfg, log = console) {
     res.status(500).json({ error: 'Error interno' });
   });
 
-  return { app, db, auth, federacion, bitacora, claves, mando };
+  return { app, db, auth, federacion, bitacora, claves, mando, centinela };
 }
 
 if (require.main === module) {

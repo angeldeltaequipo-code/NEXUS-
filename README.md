@@ -77,6 +77,7 @@ NEXUS_API_KEY=<clave> RTSP_URL=video-pasaje.mp4 python3 edge/edge_daemon.py
 
 ## Documentación
 
+- [docs/DEFENSA.md](docs/DEFENSA.md): autodefensa del sistema (Centinela que veta atacantes, vigía de integridad, tablero de defensa)
 - [docs/EXPEDIENTE.md](docs/EXPEDIENTE.md): expediente de evidencia para Fiscalía con verificación pública, y panorama nacional
 - [docs/MANDO.md](docs/MANDO.md): centro de mando (incidentes, despacho, app de terreno para guardias y patrullas)
 - [docs/DRONES.md](docs/DRONES.md): módulo aéreo (drones térmicos, búsqueda y rescate, DGAC)
