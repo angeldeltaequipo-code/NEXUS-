@@ -77,7 +77,7 @@
   function pintar(datos) {
     const u = datos.unidad;
     $('u-nombre').textContent = u.nombre;
-    $('u-detalle').textContent = `${u.id} · ${{ guardia: 'Guardia', patrulla: 'Patrulla', brigada: 'Brigada', bomberos: 'Bomberos', rescate: 'Rescate' }[u.tipo] || u.tipo}`;
+    $('u-detalle').textContent = `${u.id} · ${{ guardia: 'Guardia', patrulla: 'Patrulla', brigada: 'Brigada', bomberos: 'Bomberos', rescate: 'Rescate', tecnico: 'Técnico' }[u.tipo] || u.tipo}`;
     mision = datos.mision;
     if (mision && mision.id !== misionVista) { alertar(); misionVista = mision.id; toast('Nueva misión asignada'); }
     if (!mision) misionVista = null;

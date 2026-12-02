@@ -30,7 +30,7 @@ test.before(async () => {
     return { status: r.status, json, headers: r.headers };
   };
   const login = async (u, p) => ({ Cookie: (await req('POST', '/api/login', { body: { usuario: u, password: p } })).headers.get('set-cookie').split(';')[0] });
-  s = { server, db: inst.db, dir, req, login };
+  s = { server, db: inst.db, dir, req, login, mando: inst.mando };
 });
 test.after(() => { s.server.close(); s.db.close(); fs.rmSync(s.dir, { recursive: true, force: true }); });
 
@@ -124,4 +124,19 @@ test('predicción: aprende el paso habitual entre cámaras sin guardar patentes'
   assert.equal(p[0].minutos, 10);
   assert.equal(p[1].camara, 'C');
   assert.ok(!JSON.stringify(p).includes('AA'), 'el resultado no contiene patentes');
+});
+
+test('mantención: cámara caída abre incidente técnico y se cierra sola al volver', async () => {
+  const ck = await s.login('admin', ADMIN);
+  const c = await s.req('POST', '/api/camaras', { headers: ck, body: { id: 'CAM-CAIDA', nombre: 'Poste 9', ubicacion: 'Av. Brasil', comuna: 'Linares', region: 'Maule', lat: -35.85, lng: -71.6 } });
+  await s.req('POST', '/api/heartbeat', { headers: { 'X-API-Key': c.json.apiKey }, body: {} });
+  s.db.prepare("UPDATE camaras SET ultimo_contacto = ? WHERE id = 'CAM-CAIDA'").run(new Date(Date.now() - 40 * 60e3).toISOString());
+  s.mando.revisarCamaras(15);
+  s.mando.revisarCamaras(15); // no duplica
+  const abiertos = s.db.prepare("SELECT * FROM incidentes WHERE tipo = 'camara_sin_senal' AND ref = 'CAM-CAIDA'").all();
+  assert.equal(abiertos.length, 1);
+  assert.equal(abiertos[0].prioridad, 'baja');
+  await s.req('POST', '/api/heartbeat', { headers: { 'X-API-Key': c.json.apiKey }, body: {} });
+  s.mando.revisarCamaras(15);
+  assert.equal(s.db.prepare('SELECT estado FROM incidentes WHERE id = ?').get(abiertos[0].id).estado, 'resuelto');
 });

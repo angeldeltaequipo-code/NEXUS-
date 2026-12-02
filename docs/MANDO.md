@@ -63,3 +63,9 @@ los vehículos que pasan por la última cámara que lo vio, con su porcentaje y 
 de llegada. El modelo se recalcula cada 10 minutos con el tránsito de los últimos 30 días
 (lectura siguiente del mismo vehículo, en otra cámara, dentro de 90 minutos) y guarda solo
 conteos entre cámaras, nunca patentes. Sirve para ubicar una unidad antes de que el vehículo llegue.
+
+## Mantención automática
+
+Cada 2 minutos NEXUS revisa las cámaras. Una cámara sin señal por más de 15 minutos abre un
+incidente técnico de prioridad baja (se puede asignar a una unidad de tipo "Técnico de mantención").
+Cuando la cámara vuelve a transmitir, el incidente se cierra solo con esa nota.

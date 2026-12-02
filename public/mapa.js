@@ -224,7 +224,7 @@
       if (u.lat == null) continue;
       const el = document.createElement('div');
       el.className = `marca-unidad marca-unidad-${u.online ? u.estado : 'sin'}`;
-      el.textContent = { patrulla: 'P', guardia: 'G', brigada: 'B', bomberos: 'F', rescate: 'R' }[u.tipo] || 'U';
+      el.textContent = { patrulla: 'P', guardia: 'G', brigada: 'B', bomberos: 'F', rescate: 'R', tecnico: 'T' }[u.tipo] || 'U';
       el.title = `${u.nombre} · ${u.online ? ({ disponible: 'disponible', ocupada: `en incidente #${u.incidente}`, fuera: 'fuera de servicio' }[u.estado]) : 'sin señal'}`;
       marcadoresMando.push(new maplibregl.Marker({ element: el }).setLngLat([u.lng, u.lat]).addTo(mapa));
     }

@@ -934,7 +934,7 @@ function crearApp(cfg, log = console) {
     res.status(500).json({ error: 'Error interno' });
   });
 
-  return { app, db, auth, federacion, bitacora, claves };
+  return { app, db, auth, federacion, bitacora, claves, mando };
 }
 
 if (require.main === module) {

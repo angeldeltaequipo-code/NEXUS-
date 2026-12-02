@@ -425,7 +425,7 @@ document.addEventListener('click', async (ev) => {
 
 // ----------------------------------------------------------------- MANDO
 const NOMBRE_ORIGEN = { patente: 'Patente', dron: 'Dron', sensor: 'Sensor', manual: 'Aviso' };
-const NOMBRE_TIPO_U = { guardia: 'Guardia', patrulla: 'Patrulla', brigada: 'Brigada', bomberos: 'Bomberos', rescate: 'Rescate' };
+const NOMBRE_TIPO_U = { guardia: 'Guardia', patrulla: 'Patrulla', brigada: 'Brigada', bomberos: 'Bomberos', rescate: 'Rescate', tecnico: 'Técnico' };
 const CLS_ESTADO_INC = { abierto: 'badge-alerta', asignado: 'badge-precaucion', en_camino: 'badge-precaucion', en_lugar: 'badge-ok', resuelto: 'badge-gris', descartado: 'badge-gris' };
 const durMin = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 async function cargarMando() {
