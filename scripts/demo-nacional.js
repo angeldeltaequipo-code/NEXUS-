@@ -143,6 +143,38 @@ function telemetria(c) {
     for (const c of CAMARAS) if (!SIN_SENAL.has(c[0])) await api('POST', '/api/heartbeat', { telemetria: telemetria(c) }, cam(c[0]));
   };
   await latidos();
+  // ---- Módulo aéreo: un dron térmico patrulla el sector rural de Linares
+  const DRON = 'DRN-LINARES-01', BASE = [-35.8440, -71.6260];
+  let dr = await api('POST', '/api/drones', { id: DRON, nombre: 'Patrulla rural Linares', comuna: 'Linares', region: 'Maule', operador: 'Seguridad municipal' });
+  if (dr.status !== 201) dr = await api('POST', `/api/drones/${DRON}/rotar`);
+  const dronKey = { 'X-API-Key': dr.json.apiKey };
+  const fotoTermica = (() => { try { return require('fs').readFileSync(require('path').join(__dirname, 'demo-termica.jpg')); } catch { return null; } })();
+  const detectar = async (tipo, lat, lng, min, extra = {}) => {
+    const r = await api('POST', '/api/drones/deteccion', { tipo, lat, lng, ts: haceMin(min), ...extra }, dronKey);
+    if (r.json.pedir_foto && fotoTermica && tipo === 'persona') {
+      await fetch(`${URL_BASE}/api/drones/deteccion/${r.json.id}/foto`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg', ...dronKey }, body: fotoTermica });
+    }
+    return r.json.id;
+  };
+  // Un excursionista perdido en el cerro, encontrado y rescatado hace 3 horas
+  const exc = await detectar('persona', -35.8615, -71.5790, 185, { confianza: 0.93, temp_c: 33.8 });
+  if (exc) {
+    await api('PATCH', `/api/drones/deteccion/${exc}`, { estado: 'rescate', nota: 'En camino: Bomberos 2ª Compañía' });
+    await api('PATCH', `/api/drones/deteccion/${exc}`, { estado: 'rescate', nota: 'Ayuda entregada: Manta térmica, Radio' });
+    await api('PATCH', `/api/drones/deteccion/${exc}`, { estado: 'rescatada', nota: 'Persona rescatada con hipotermia leve, trasladada al Hospital de Linares' });
+  }
+  // Foco de fuego en un pastizal (ya controlado) y persona en un predio agrícola hace 15 min,
+  // cerca de la Ruta 5 por donde pasó el auto robado: el cruce con patentes lo muestra.
+  const fuego = await detectar('fuego', -35.8302, -71.6105, 95, { confianza: 0.88, temp_c: 212 });
+  if (fuego) await api('PATCH', `/api/drones/deteccion/${fuego}`, { estado: 'revisada', nota: 'Avisado a CONAF, controlado' });
+  await detectar('persona', -35.8432, -71.6318, 15, { confianza: 0.91, temp_c: 34.6 });
+  await detectar('vehiculo', -35.8425, -71.6335, 16, { confianza: 0.84, temp_c: 41 });
+  const orbita = (t) => ({ lat: BASE[0] + 0.012 * Math.sin(t), lng: BASE[1] + 0.016 * Math.cos(t), rumbo: (((-t * 180) / Math.PI) + 360) % 360 });
+  let ang = 0;
+  const vuelo = () => { ang += 0.06; const o = orbita(ang); return api('POST', '/api/drones/telemetria', { ...o, altitud: 95 + Math.round(Math.random() * 10), bateria: Math.max(22, 88 - Math.round(ang * 2)), enVuelo: true }, dronKey); };
+  await vuelo();
+  console.log(`Dron ${DRON} en vuelo sobre Linares (vea la pestaña "Drones").`);
+
   console.log(`Listo. Rastree ${ROBADO} (robado, Ruta 5) y ${CLONADA} (clonada) en "Mapa y rastreo";`);
   console.log(`en "Investigación" busque RJ*83 o el convoy de ${ROBADO} (lo acompaña ${ACOMPANANTE}).`);
 
@@ -166,6 +198,13 @@ function telemetria(c) {
       const c = pool[Math.floor(Math.random() * pool.length)];
       const r = await leer(c[0], enSantiago ? 'PXTV-61' : patenteAzar(), 0, enSantiago ? 'gris' : undefined);
       if (r.json.alerta) console.log(`ALERTA ${r.json.patente} en ${c[1]}`);
+      await vuelo();
+      // De vez en cuando el dron ve a alguien en el campo (cerca de su posición)
+      if (ciclo % 120 === 60) {
+        const o = orbita(ang);
+        const id = await detectar('persona', o.lat + (Math.random() - 0.5) * 0.004, o.lng + (Math.random() - 0.5) * 0.004, 0, { confianza: 0.85 + Math.random() * 0.1, temp_c: 33 + Math.round(Math.random() * 20) / 10 });
+        if (id) console.log(`DRON: persona detectada (#${id})`);
+      }
       if (++ciclo % 30 === 0) await latidos();
       await espera(1500 + Math.random() * 2000);
     }

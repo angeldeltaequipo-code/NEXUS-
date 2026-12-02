@@ -415,6 +415,140 @@ document.addEventListener('click', async (ev) => {
   }
 });
 
+// ---------------------------------------------------------------- DRONES
+const ESTADO_DET = { nueva: ['Sin atender', 'badge-termico'], revisada: ['Revisada', 'badge-gris'], rescate: ['Rescate en curso', 'badge-alerta'],
+  rescatada: ['Rescatada', 'badge-ok'], descartada: ['Descartada', 'badge-gris'] };
+const ICONO_TIPO = { persona: '🧍', vehiculo: '🚙', fuego: '🔥', calor: '♨️' };
+async function cargarDrones() {
+  const [res, flota, dets] = await Promise.all([api('/api/drones/resumen'), api('/api/drones'), api(`/api/drones/detecciones?horas=${$('d-horas').value}`)]);
+  $('kd-vuelo').textContent = `${res.enVuelo}/${res.drones}`;
+  $('kd-det').textContent = res.detecciones24h;
+  $('kd-personas').textContent = res.personas24h;
+  $('kd-rescates').textContent = res.rescatesEnCurso;
+  $('kd-rescatadas').textContent = res.rescatadas24h;
+
+  $('drones-vacio').classList.toggle('hidden', flota.length > 0);
+  $('lista-drones').innerHTML = flota.map((d) => `
+    <li class="px-5 py-3 flex items-center gap-3">
+      <span class="w-2.5 h-2.5 rounded-full ${!d.online ? 'bg-muted' : d.enVuelo ? 'bg-ok' : 'bg-precaucion'}"></span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold truncate">${esc(d.nombre)}</p>
+        <p class="text-xs text-muted">${esc(d.id)} · ${!d.online ? `Sin señal, ${haceCuanto(d.ultimo_contacto)}` : d.enVuelo ? `En vuelo${d.altitud != null ? `, ${Math.round(d.altitud)} m` : ''}` : 'En base'}</p>
+      </div>
+      ${d.bateria != null ? `<span class="text-xs font-vial ${d.bateria < 25 ? 'text-alerta' : 'text-muted'}">${d.bateria}%</span>` : ''}
+      ${d.lat != null ? `<button class="btn-mini" data-volar="${d.lng},${d.lat}">Ver</button>` : ''}
+      ${yo.rol === 'admin' ? `<button class="btn-mini" data-rotar-dron="${esc(d.id)}">Nueva clave</button>` : ''}
+    </li>`).join('');
+
+  $('detecciones-vacio').classList.toggle('hidden', dets.length > 0);
+  $('lista-detecciones').innerHTML = dets.map((d) => {
+    const [txt, cls] = ESTADO_DET[d.estado] || [d.estado, 'badge-gris'];
+    const abierta = ['nueva', 'revisada', 'rescate'].includes(d.estado);
+    return `<li class="px-5 py-4 space-y-2">
+      <div class="flex items-start gap-3">
+        <span class="text-2xl leading-none" aria-hidden="true">${ICONO_TIPO[d.tipo] || '•'}</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold">${esc(d.nombreTipo)}${d.temp_c != null ? ` <span class="text-muted font-normal">· ${d.temp_c} °C</span>` : ''}${d.confianza != null ? ` <span class="text-muted font-normal">· ${Math.round(d.confianza * 100)}%</span>` : ''}</p>
+          <p class="text-xs text-muted">${hora(d.timestamp)} · ${esc(d.dron)}${d.comuna ? ` · ${esc(d.comuna)}` : ''} · ${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}</p>
+          ${d.nota ? `<p class="text-xs mt-1">${esc(d.nota)}${d.atendida_por ? ` <span class="text-muted">(${esc(d.atendida_por)})</span>` : ''}</p>` : ''}
+        </div>
+        <span class="${cls}">${txt}</span>
+      </div>
+      <div class="flex flex-wrap gap-2 pl-9">
+        <button class="btn-mini" data-volar="${d.lng},${d.lat}">Ver en el mapa</button>
+        <a class="btn-mini" href="${esc(d.mapa)}" target="_blank" rel="noopener">Abrir en Google Maps</a>
+        ${d.foto ? `<button class="btn-mini" data-foto-aerea="${d.id}">Imagen térmica</button>` : ''}
+        ${d.cruce && d.cruce.lecturas ? `<button class="btn-mini ${d.cruce.alertas ? 'text-alerta' : ''}" data-cruce="${d.id}">Patentes cerca: ${d.cruce.lecturas}${d.cruce.alertas ? ' (buscado)' : ''}</button>` : ''}
+        ${abierta && d.tipo === 'persona' && d.estado !== 'rescate' ? `<button class="btn-mini text-alerta" data-estado-det="${d.id}" data-estado="rescate">Iniciar rescate</button>` : ''}
+        ${d.estado === 'rescate' ? `<button class="btn-mini" data-estado-det="${d.id}" data-estado="rescate" data-ayuda="1">Registrar ayuda entregada</button>
+          <button class="btn-mini text-ok" data-estado-det="${d.id}" data-estado="rescatada">Persona rescatada</button>` : ''}
+        ${d.estado === 'nueva' ? `<button class="btn-mini" data-estado-det="${d.id}" data-estado="revisada">Marcar revisada</button>` : ''}
+        ${abierta ? `<button class="btn-mini" data-estado-det="${d.id}" data-estado="descartada">Descartar</button>` : ''}
+      </div>
+    </li>`;
+  }).join('');
+}
+$('d-horas').addEventListener('change', () => cargarDrones().catch((e) => toast(e.message, 'error')));
+$('form-dron').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api('/api/drones', { method: 'POST', body: { id: $('dr-id').value, nombre: $('dr-nombre').value, comuna: $('dr-comuna').value, operador: $('dr-operador').value } });
+    ev.target.reset();
+    $('clave-dron-id').textContent = r.id; $('clave-dron-valor').textContent = r.apiKey; $('clave-dron').classList.remove('hidden');
+    cargarDrones();
+  } catch (e) { toast(e.message, 'error'); }
+});
+const AYUDAS = { botiquin: 'Botiquín', radio: 'Radio', manta: 'Manta térmica', agua: 'Agua', salvavidas: 'Salvavidas', guia: 'Guía al equipo de rescate' };
+document.addEventListener('click', async (ev) => {
+  const volar = ev.target.closest('[data-volar]');
+  if (volar) {
+    const [lng, lat] = volar.dataset.volar.split(',').map(Number);
+    cambiarTab('mapa');
+    window.NexusMapa.iniciar().then(() => window.NexusMapa.volar(lng, lat));
+    return;
+  }
+  const rot = ev.target.closest('[data-rotar-dron]');
+  if (rot) {
+    if (!confirm(`¿Generar nueva clave para ${rot.dataset.rotarDron}? La anterior deja de funcionar.`)) return;
+    try { const r = await api(`/api/drones/${encodeURIComponent(rot.dataset.rotarDron)}/rotar`, { method: 'POST' });
+      $('clave-dron-id').textContent = r.id; $('clave-dron-valor').textContent = r.apiKey; $('clave-dron').classList.remove('hidden'); }
+    catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const est = ev.target.closest('[data-estado-det]');
+  if (est) {
+    const estado = est.dataset.estado;
+    let nota;
+    if (est.dataset.ayuda) {
+      const op = prompt(`¿Qué ayuda se entregó? Escriba una o más: ${Object.keys(AYUDAS).join(', ')}, o un texto libre`);
+      if (!op) return;
+      const partes = op.split(/[,\s]+/).map((x) => AYUDAS[x.toLowerCase()] || null).filter(Boolean);
+      nota = `Ayuda entregada: ${partes.length ? partes.join(', ') : op}`;
+    } else if (estado === 'rescate') {
+      nota = prompt('Rescate: ¿quién va en camino? (ej. Bomberos 2ª Cía, Carabineros, brigada municipal)');
+      if (nota === null) return;
+      nota = nota ? `En camino: ${nota}` : 'Rescate iniciado';
+    } else if (estado === 'descartada') {
+      nota = prompt('Motivo del descarte (ej. animal, falso positivo)');
+      if (nota === null) return;
+    } else if (estado === 'rescatada') {
+      nota = prompt('Cierre del rescate (estado de la persona, quién la recibió)', 'Persona rescatada sin lesiones');
+      if (nota === null) return;
+    }
+    try { await api(`/api/drones/deteccion/${est.dataset.estadoDet}`, { method: 'PATCH', body: { estado, nota } });
+      toast(estado === 'rescate' && !est.dataset.ayuda ? 'Rescate iniciado. Se envió la ubicación al equipo' : 'Detección actualizada'); cargarDrones(); }
+    catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const cr = ev.target.closest('[data-cruce]');
+  if (cr) {
+    const motivo = window.NexusMotivo();
+    if (motivo === null) return;
+    try {
+      const r = await api(`/api/drones/deteccion/${cr.dataset.cruce}/cruce?motivo=${encodeURIComponent(motivo)}`);
+      abrirModal(`Patentes leídas cerca (${r.criterio.km} km, ±${r.criterio.minutos} min)`, `
+        <p class="text-sm text-muted mb-4">${esc(r.deteccion.nombreTipo)} detectada el ${hora(r.deteccion.timestamp)}. La consulta queda registrada en la auditoría.</p>
+        <ul class="divide-y divide-linea">${r.lecturas.map((l) => `
+          <li class="py-3 flex items-center gap-3">
+            ${placa(l.patente)}
+            <div class="min-w-0 flex-1 text-sm">
+              <p>${l.minutos < 0 ? `${-l.minutos} min antes` : l.minutos > 0 ? `${l.minutos} min después` : 'al mismo tiempo'}, a ${l.km} km</p>
+              <p class="text-xs text-muted truncate">${esc(l.pasaje || l.camara)}${l.nivel ? ` · <span class="text-alerta">${esc(motivoAlerta(l))}</span>` : ''}</p>
+            </div>
+          </li>`).join('')}</ul>`);
+    } catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const fa = ev.target.closest('[data-foto-aerea]');
+  if (fa) {
+    try {
+      const r = await fetch(`/api/drones/deteccion/${fa.dataset.fotoAerea}/foto`, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error('Imagen no disponible');
+      abrirModal('Imagen térmica', `<img alt="Imagen térmica" class="w-full rounded" src="${URL.createObjectURL(await r.blob())}">`);
+    } catch (e) { toast(e.message, 'error'); }
+  }
+});
+
 // -------------------------------------------------------------- USUARIOS
 async function cargarUsuarios() {
   const us = await api('/api/usuarios');
@@ -631,17 +765,18 @@ $('btn-verificar-auditoria').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
+const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';
   // Un solo mapa, que se muestra en "En vivo" o en "Mapa y rastreo"
   const hueco = tab === 'vivo' ? $('hueco-vivo') : tab === 'mapa' ? $('hueco-mapa') : null;
   if (hueco && $('mapa-div').parentElement !== hueco) hueco.appendChild($('mapa-div'));
-  $('barra-motivo').classList.toggle('hidden', !['mapa', 'historial', 'investigacion'].includes(tab));
+  $('barra-motivo').classList.toggle('hidden', !['mapa', 'historial', 'investigacion', 'drones'].includes(tab));
   if (tab === 'investigacion') cargarInvestigacion().catch((e) => toast(e.message, 'error'));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('tab-activa', b.dataset.tab === tab));
+  if (tab === 'drones') cargarDrones().catch((e) => toast(e.message, 'error'));
   if (tab === 'camaras') cargarCamaras().catch((e) => toast(e.message, 'error'));
   if (tab === 'usuarios') cargarUsuarios().catch((e) => toast(e.message, 'error'));
   if (tab === 'auditoria') cargarAuditoria().catch((e) => toast(e.message, 'error'));
@@ -715,5 +850,6 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
   } catch { /* opcional */ }
   refrescarVivo();
   setInterval(() => { if (tabActual === 'vivo' && !document.hidden) refrescarVivo(); }, 2000);
+  setInterval(() => { if (tabActual === 'drones' && !document.hidden) cargarDrones().catch(() => {}); }, 5000);
   setInterval(() => { if (['vivo', 'mapa'].includes(tabActual) && !document.hidden) window.NexusMapa.refrescar(); }, 5000);
 })();

@@ -21,6 +21,7 @@
     <nav id="tabs" class="flex lg:flex-col gap-0.5 px-2 lg:px-3 py-2 lg:py-0 overflow-x-auto lg:overflow-visible flex-1">
       <button data-tab="vivo" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>En vivo</span></button>
       <button data-tab="mapa" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa y rastreo</span></button>
+      <button data-tab="drones" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="3"/><circle cx="18.5" cy="5.5" r="3"/><circle cx="5.5" cy="18.5" r="3"/><circle cx="18.5" cy="18.5" r="3"/><path d="M8 8l2.5 2.5M16 8l-2.5 2.5M8 16l2.5-2.5M16 16l-2.5-2.5"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg><span>Drones</span></button>
       <button data-tab="investigacion" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.3-4.3"/></svg><span>Investigación</span></button>
       <button data-tab="historial" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8.5"/></svg><span>Historial</span></button>
       <button data-tab="camaras" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 8h11l3-3h4v9h-4l-3-3H3z"/><path d="M7 11v8M5 19h4"/></svg><span>Cámaras</span></button>
@@ -150,6 +151,8 @@
             <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-ok"></span>En línea</span>
             <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-red-600"></span>Sin señal</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-ok border-2 border-sky-400"></span>Starlink</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-termico"></span>Persona (dron)</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-alerta"></span>Fuego (dron)</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-amber-500"></span>Batería baja</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-red-500"></span>Alerta (30 min)</span>
             <span>Arrastrar para mover; clic derecho o Ctrl + arrastrar para rotar e inclinar</span>
@@ -178,6 +181,52 @@
     </section>
 
     <!-- ============================== INVESTIGACIÓN -->
+    <section id="tab-drones" class="panel hidden space-y-6">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="kpi"><p class="kpi-label">Drones en vuelo</p><p id="kd-vuelo" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Detecciones en 24 h</p><p id="kd-det" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Personas detectadas</p><p id="kd-personas" class="kpi-valor text-termico">—</p></div>
+        <div class="kpi"><p class="kpi-label">Rescates en curso</p><p id="kd-rescates" class="kpi-valor text-alerta">—</p></div>
+        <div class="kpi"><p class="kpi-label">Personas rescatadas</p><p id="kd-rescatadas" class="kpi-valor text-ok">—</p></div>
+      </div>
+
+      <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="font-vial text-lg font-semibold tracking-wide">Detecciones térmicas</h2>
+            <select id="d-horas" class="input w-auto py-1 text-xs"><option value="6">6 h</option><option value="24" selected>24 h</option><option value="168">7 días</option></select>
+          </div>
+          <ul id="lista-detecciones" class="divide-y divide-linea"></ul>
+          <p id="detecciones-vacio" class="hidden px-5 py-10 text-center text-sm text-muted">Sin detecciones en este período. Cuando un dron vea una persona o un fuego aparecerá aquí y en el mapa.</p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Flota</h2></div>
+          <ul id="lista-drones" class="divide-y divide-linea"></ul>
+          <p id="drones-vacio" class="hidden px-5 py-8 text-center text-sm text-muted">No hay drones registrados.</p>
+        </div>
+      </div>
+
+      <div id="clave-dron" class="hidden card p-5 border-precaucion/40 bg-precaucion/10">
+        <h3 class="text-sm font-semibold text-amber-100">Clave del dron <span id="clave-dron-id"></span>. Cópiela ahora, no se volverá a mostrar</h3>
+        <code id="clave-dron-valor" class="block mt-3 bg-panel border border-precaucion/30 rounded px-3 py-2 text-xs font-vial tracking-wide break-all"></code>
+        <p class="text-xs text-amber-100 mt-3">En el computador de la estación del dron: <code>python dron_puente.py --api-key &lt;esta clave&gt;</code></p>
+      </div>
+
+      <form id="form-dron" class="card p-5 solo-admin space-y-3">
+        <h2 class="font-vial text-lg font-semibold tracking-wide">Registrar dron</h2>
+        <div class="grid md:grid-cols-4 gap-3">
+          <label><span class="kpi-label">ID</span><input id="dr-id" required placeholder="DRN-LINARES-01" class="input font-vial tracking-wide uppercase"></label>
+          <label><span class="kpi-label">Nombre</span><input id="dr-nombre" required placeholder="Patrulla rural norte" class="input"></label>
+          <label><span class="kpi-label">Comuna</span><input id="dr-comuna" placeholder="Linares" class="input"></label>
+          <label><span class="kpi-label">Piloto u operador</span><input id="dr-operador" placeholder="Seguridad municipal" class="input"></label>
+        </div>
+        <div class="flex items-center justify-between gap-4 flex-wrap">
+          <p class="text-xs text-muted max-w-2xl">El dron detecta calor humano, vehículos y focos de fuego. No identifica personas. Vuelos nocturnos o fuera de la vista del piloto requieren autorización de la DGAC.</p>
+          <button class="btn-primario">Registrar dron</button>
+        </div>
+      </form>
+    </section>
+
     <section id="tab-investigacion" class="panel hidden space-y-6">
       <form id="form-busqueda" class="card p-5 space-y-3">
         <div class="flex items-center justify-between gap-3">

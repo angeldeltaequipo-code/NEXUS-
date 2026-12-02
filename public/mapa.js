@@ -17,6 +17,8 @@
 
   let mapa = null, cfgMapa = null, modo = 'local';
   let datos = { camaras: [], alertas: [], porRegion: [] };
+  let aereo = { drones: [], detecciones: [] };
+  let marcadoresDron = [];
   let ruta = null, seleccion = null, satelite = false, vista3d = false;
   let marcadoresRuta = [], marcadoresAlerta = [];
   let iniciando = null;
@@ -159,14 +161,57 @@
       'circle-stroke-width': ['case', ['get', 'starlink'], 3, 2],
     } });
 
+    // Detecciones de los drones térmicos (12 h)
+    mapa.addSource('aereas', { type: 'geojson', data: geoAereas() });
+    mapa.addLayer({ id: 'aereas-halo', type: 'circle', source: 'aereas', filter: ['in', ['get', 'estado'], ['literal', ['nueva', 'rescate']]],
+      paint: { 'circle-radius': 16, 'circle-color': ['match', ['get', 'tipo'], 'fuego', '#F0464C', '#FF8A3D'], 'circle-opacity': 0.18 } });
+    mapa.addLayer({ id: 'aereas', type: 'circle', source: 'aereas', paint: {
+      'circle-radius': ['match', ['get', 'tipo'], 'persona', 7, 'fuego', 8, 5],
+      'circle-color': ['match', ['get', 'tipo'], 'fuego', '#F0464C', 'persona', '#FF8A3D', 'vehiculo', '#F4F6F8', '#C9853F'],
+      'circle-stroke-color': ['match', ['get', 'estado'], 'rescate', '#F4F6F8', 'rescatada', '#3CC97E', '#0E1A26'],
+      'circle-stroke-width': ['match', ['get', 'estado'], 'rescate', 3, 'rescatada', 3, 1.5],
+    } });
+    mapa.on('click', 'aereas', (ev) => {
+      const p = ev.features[0].properties;
+      const div = document.createElement('div');
+      div.className = 'text-sm text-placatinta';
+      div.textContent = `${p.nombre} · ${fecha(p.timestamp)} · ${{ nueva: 'Sin atender', revisada: 'Revisada', rescate: 'Rescate en curso', rescatada: 'Rescatada' }[p.estado] || p.estado}`;
+      new maplibregl.Popup({ closeButton: false, offset: 10 }).setLngLat(ev.lngLat).setDOMContent(div).addTo(mapa);
+    });
+    mapa.on('mouseenter', 'aereas', () => { mapa.getCanvas().style.cursor = 'pointer'; });
+    mapa.on('mouseleave', 'aereas', () => { mapa.getCanvas().style.cursor = ''; });
+
     mapa.on('click', 'camaras', (ev) => { seleccion = ev.features[0].properties.id; actualizarCapas(); panelCamara(); });
     mapa.on('mouseenter', 'camaras', () => { mapa.getCanvas().style.cursor = 'pointer'; });
     mapa.on('mouseleave', 'camaras', () => { mapa.getCanvas().style.cursor = ''; });
   }
 
+  function geoAereas() {
+    return { type: 'FeatureCollection', features: aereo.detecciones.map((d) => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [d.lng, d.lat] },
+      properties: { id: d.id, tipo: d.tipo, estado: d.estado, nombre: d.nombreTipo, timestamp: d.timestamp },
+    })) };
+  }
+  const ICONO_DRON = '<svg viewBox="0 0 32 32" fill="none" stroke="#F4F6F8" stroke-width="2"><circle cx="7" cy="7" r="4.5"/><circle cx="25" cy="7" r="4.5"/><circle cx="7" cy="25" r="4.5"/><circle cx="25" cy="25" r="4.5"/><path d="M10 10l12 12M22 10L10 22"/><rect x="12.5" y="12.5" width="7" height="7" rx="2" fill="#FF8A3D" stroke="#0E1A26" stroke-width="1.5"/><path d="M16 3v4" stroke="#FF8A3D" stroke-width="2.5"/></svg>';
+  function actualizarDrones() {
+    marcadoresDron.forEach((m) => m.remove());
+    marcadoresDron = [];
+    for (const d of aereo.drones) {
+      if (d.lat == null) continue;
+      const el = document.createElement('div');
+      el.className = 'marca-dron';
+      el.innerHTML = ICONO_DRON;
+      el.style.opacity = d.online ? '1' : '0.45';
+      el.title = `${d.nombre}${d.altitud != null ? `, ${Math.round(d.altitud)} m` : ''}${d.bateria != null ? `, batería ${d.bateria}%` : ''}${d.online ? '' : ' (sin señal)'}`;
+      marcadoresDron.push(new maplibregl.Marker({ element: el, rotation: d.rumbo || 0, rotationAlignment: 'map' }).setLngLat([d.lng, d.lat]).addTo(mapa));
+    }
+  }
+
   function actualizarCapas() {
     if (!mapa || !mapa.getSource('camaras')) return;
     mapa.getSource('camaras').setData(geoCamaras());
+    if (mapa.getSource('aereas')) mapa.getSource('aereas').setData(geoAereas());
+    actualizarDrones();
     mapa.getSource('ruta').setData(geoRuta());
 
     // Números del recorrido
@@ -344,7 +389,7 @@
   async function refrescar() {
     if (!mapa) return;
     try {
-      datos = await api('/api/mapa');
+      [datos, aereo] = await Promise.all([api('/api/mapa'), api('/api/mapa/aereo').catch(() => ({ drones: [], detecciones: [] }))]);
       $('mapa-resumen').textContent =
         `${datos.camaras.length} cámaras · ${datos.camaras.filter((c) => c.online).length} en línea · ${new Set(datos.camaras.map((c) => c.comuna).filter(Boolean)).size} comunas`;
       panelRegiones(); panelAlertas(); panelCamara(); actualizarCapas();
@@ -365,5 +410,8 @@
     }
   }
 
-  window.NexusMapa = { iniciar, refrescar, rastrear };
+  /** Centra el mapa en un punto (lo usa la vista de drones) */
+  function volar(lng, lat, zoom = 16) { if (mapa) mapa.flyTo({ center: [lng, lat], zoom, duration: 1400 }); }
+
+  window.NexusMapa = { iniciar, refrescar, rastrear, volar };
 })();

@@ -14,6 +14,7 @@ module.exports = {
         alerta: '#F0464C',
         ok: '#3CC97E',
         precaucion: '#F2B640',
+        termico: '#FF8A3D',     // detecciones de calor (drones)
         // compatibilidad con clases anteriores
         primary: '#E7EDF2', accent: '#F4F6F8',
       },

@@ -77,6 +77,8 @@ NEXUS_API_KEY=<clave> RTSP_URL=video-pasaje.mp4 python3 edge/edge_daemon.py
 
 ## Documentación
 
+- [docs/DRONES.md](docs/DRONES.md): módulo aéreo (drones térmicos, búsqueda y rescate, DGAC)
+
 | Documento | Contenido |
 | --- | --- |
 | [GUIA_INSTALACION.md](docs/GUIA_INSTALACION.md) | Instalación en terreno, cámaras, Telegram, acceso remoto, respaldos |

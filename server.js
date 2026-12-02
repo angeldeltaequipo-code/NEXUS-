@@ -16,6 +16,7 @@ const respaldo = require('./lib/backup');
 const geo = require('./lib/geo');
 const { crearFederacion } = require('./lib/federacion');
 const seg = require('./lib/seguridad');
+const { registrarDrones } = require('./lib/drones');
 const { version } = require('./package.json');
 
 function crearApp(cfg, log = console) {
@@ -643,6 +644,9 @@ function crearApp(cfg, log = console) {
       FROM camaras WHERE ${al.sql} GROUP BY 1 ORDER BY 1`).all(limiteOnline(), ...al.args);
     res.json({ camaras, alertas, porRegion });
   });
+
+  // ---- módulo aéreo (drones térmicos y rescate)
+  registrarDrones(app, { db, cfg, auth, sesion, alcance, auditar, conMotivo, notificador, seg, claves, express });
 
   /** Rastreo: recorrido de una patente, con distancias, velocidades y tramos imposibles */
   app.get('/api/ruta', sesion, conMotivo, (req, res) => {

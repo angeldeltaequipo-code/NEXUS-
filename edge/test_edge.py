@@ -96,3 +96,41 @@ def test_api_insegura():
     assert not api_insegura("http://nexus-server:3000")
     assert not api_insegura("http://192.168.1.20:3000")
     assert not api_insegura("http://localhost:3000")
+
+
+class TestDron(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        import dron_puente as dp
+        self.dp = dp
+
+    def test_proyeccion(self):
+        dp = self.dp
+        # El centro de la imagen es el punto bajo el dron
+        lat, lng = dp.proyectar(80, 64, 160, 128, -35.84, -71.63, 100, 0)
+        self.assertAlmostEqual(lat, -35.84, places=7); self.assertAlmostEqual(lng, -71.63, places=7)
+        # Rumbo norte: a la derecha de la imagen es el este
+        lat, lng = dp.proyectar(160, 64, 160, 128, -35.84, -71.63, 100, 0)
+        self.assertGreater(lng, -71.63)
+        self.assertAlmostEqual(dp.distancia_m((-35.84, -71.63), (lat, lng)), 100 * __import__('math').tan(__import__('math').radians(25)), delta=1)
+        # Rumbo este: arriba de la imagen es el este
+        lat, lng = dp.proyectar(80, 0, 160, 128, -35.84, -71.63, 100, 90)
+        self.assertGreater(lng, -71.63); self.assertAlmostEqual(lat, -35.84, places=5)
+
+    def test_deteccion_y_clasificacion(self):
+        dp = self.dp
+        import numpy as np
+        t = np.full((128, 160), 8.0)
+        t[40:42, 30:32] = 34            # persona (2×2 px ≈ 1,4 m² a 100 m)
+        t[90:93, 100:108] = 45          # vehículo (≈ 8 m²)
+        t[10:12, 140:142] = 300         # fuego
+        m = dp.metros_por_pixel(100, 50, 160)
+        tipos = sorted(dp.clasificar(b, m) for b in dp.detectar_calor(t, 30))
+        self.assertEqual(tipos, ['fuego', 'persona', 'vehiculo'])
+
+    def test_antirrepeticion(self):
+        a = self.dp.Antirrepeticion(20, 120)
+        self.assertTrue(a.nueva('persona', -35.84, -71.63, ahora=0))
+        self.assertFalse(a.nueva('persona', -35.84005, -71.63, ahora=10))   # 5 m
+        self.assertTrue(a.nueva('persona', -35.842, -71.63, ahora=10))      # 220 m
+        self.assertTrue(a.nueva('persona', -35.84, -71.63, ahora=200))      # pasó el tiempo

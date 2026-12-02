@@ -49,6 +49,7 @@
   .badge-alerta { @apply badge bg-alerta/15 text-alerta; }
   .badge-precaucion { @apply badge bg-precaucion/15 text-precaucion; }
   .badge-gris { @apply badge bg-white/[0.06] text-muted; }
+  .badge-termico { @apply badge bg-termico/15 text-termico; }
   .chip-cam { @apply rounded bg-white/[0.05] px-1.5 py-0.5 text-[11px] font-medium text-muted whitespace-nowrap; }
 
   /* La patente chilena: el elemento firma de la interfaz */
@@ -100,3 +101,7 @@
   background: #3CC97E; box-shadow: 0 0 18px 4px rgba(60, 201, 126, 0.55); opacity: 0;
   animation: nexus-escaneo 1.6s ease-in-out 0.4s 1 both; }
 @keyframes nexus-escaneo { 0% { left: -2%; opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { left: 101%; opacity: 0; } }
+
+/* Dron en el mapa */
+.marca-dron { width: 30px; height: 30px; filter: drop-shadow(0 0 6px rgba(14, 26, 38, 0.9)); cursor: default; }
+.marca-dron svg { width: 100%; height: 100%; }
