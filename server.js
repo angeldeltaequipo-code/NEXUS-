@@ -22,6 +22,7 @@ const { crearPrediccion } = require('./lib/prediccion');
 const { registrarExpedientes } = require('./lib/expediente');
 const { registrarPanorama, registrarInforme } = require('./lib/panorama');
 const { version } = require('./package.json');
+const DEMO_TERRENO = 'nxu_demostracion-publica-visitante'; // solo existe en modo demostración
 
 function crearApp(cfg, log = console) {
   const db = abrir(cfg.dbPath);
@@ -32,7 +33,7 @@ function crearApp(cfg, log = console) {
   const bitacora = seg.crearBitacora(db, claves.auditoria);
   const auth = crearAuth(db, cfg, claves.secretos);
   const notificador = crearNotificador(cfg, log);
-  const mando = crearMando({ db, notificador, prediccion: crearPrediccion(db) });
+  const mando = crearMando({ db, notificador, prediccion: crearPrediccion(db), demo: Boolean(cfg.demo) });
   const federacion = crearFederacion(cfg, db, log);
 
   // Primer arranque: crear administrador si no hay usuarios
@@ -119,6 +120,14 @@ function crearApp(cfg, log = console) {
 
   // Sitio público de la empresa en el dominio principal (nexuslpr.com); el sistema sigue en su subdominio
   const hostsSitio = new Set((process.env.SITIO_HOSTS || 'nexuslpr.com,www.nexuslpr.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
+  const esSitio = (req) => hostsSitio.has(String(req.hostname || '').toLowerCase());
+  // Buscadores: el sitio público se indexa; el sistema (y la demostración) no
+  app.get('/robots.txt', (req, res) => res.type('text/plain').send(esSitio(req)
+    ? `User-agent: *\nAllow: /$\nAllow: /sitio/\nAllow: /verificar.html\nDisallow: /\nSitemap: https://${req.hostname}/sitemap.xml\n`
+    : 'User-agent: *\nDisallow: /\n'));
+  app.get('/sitemap.xml', (req, res) => (esSitio(req)
+    ? res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://${req.hostname}/</loc></url><url><loc>https://${req.hostname}/verificar.html</loc></url></urlset>`)
+    : res.status(404).end()));
   app.get('/', (req, res, next) => (hostsSitio.has(String(req.hostname || '').toLowerCase())
     ? res.sendFile(path.join(__dirname, 'public', 'sitio', 'index.html')) : next()));
   app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
@@ -909,7 +918,7 @@ function crearApp(cfg, log = console) {
       nodo: cfg.nodoNombre, regiones: geo.REGIONES, conectividades: geo.CONECTIVIDADES, energias: geo.ENERGIAS,
       federacion: federacion.info(), bateriaMinima: cfg.bateriaMinima,
       mapa: cfg.mapaEnLinea ? { estilo: cfg.mapaEstilo, satelite: cfg.mapaSatelite } : null,
-      demo: cfg.demo, colores: geo.COLORES, exigirMotivo: cfg.exigirMotivo, fotosTodas: cfg.fotosTodas, fotosDias: cfg.fotosDias,
+      demo: cfg.demo, demoTerreno: cfg.demo ? DEMO_TERRENO : undefined, colores: geo.COLORES, exigirMotivo: cfg.exigirMotivo, fotosTodas: cfg.fotosTodas, fotosDias: cfg.fotosDias,
     });
   });
 
@@ -930,6 +939,11 @@ if (require.main === module) {
   // Demo: la clave de admin la conoce solo el proceso (los visitantes entran como "demo")
   if (cfg.demo && !cfg.adminPasswordInicial) cfg.adminPasswordInicial = require('crypto').randomBytes(16).toString('base64url');
   const { app, db, federacion, auth, bitacora, claves } = crearApp(cfg);
+  // Demostración: una unidad pública para que el visitante pruebe la app de terreno en su celular
+  if (cfg.demo && !db.prepare("SELECT 1 FROM unidades WHERE id = 'DEMO-VISITA'").get()) {
+    db.prepare("INSERT INTO unidades (id, nombre, tipo, comuna, region, api_key_hash) VALUES ('DEMO-VISITA', 'Su celular (visita)', 'guardia', 'Linares', 'Maule', ?)")
+      .run(require('crypto').createHash('sha256').update(DEMO_TERRENO).digest('hex'));
+  }
   // Demostración: la clave del administrador se renueva en cada arranque (el generador de datos la usa)
   if (cfg.demo) {
     const adm = db.prepare("SELECT id FROM usuarios WHERE usuario = 'admin'").get();

@@ -131,3 +131,5 @@
 .barra-alertas { background: #F0464C; }
 .barra-h { display: block; height: 8px; border-radius: 0 4px 4px 0; }
 .btn-mini-activo { background: #E7EDF2; color: #0E1A26; border-color: #E7EDF2; }
+
+.guia-paso { border-top: 2px solid #24394D; padding-top: 10px; }

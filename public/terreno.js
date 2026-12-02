@@ -60,8 +60,9 @@
   }
   function pintarDistancia() {
     if (!mision || mision.lat == null) { $('m-distancia').textContent = ''; return; }
-    if (!pos) { $('m-distancia').textContent = 'Buscando su posición…'; return; }
-    const km = distanciaKm(pos, mision);
+    // La posición registrada por el centro de mando manda (en la demostración es simulada)
+    const km = mision.unidad && mision.unidad.km != null ? mision.unidad.km : pos ? distanciaKm(pos, mision) : null;
+    if (km == null) { $('m-distancia').textContent = 'Buscando su posición…'; return; }
     $('m-distancia').textContent = km < 1 ? `A ${Math.round(km * 1000)} m` : `A ${km.toFixed(1)} km`;
   }
   function alertar() {

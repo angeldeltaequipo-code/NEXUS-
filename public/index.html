@@ -88,6 +88,18 @@
 
       <!-- ============================== EN VIVO -->
       <section id="tab-vivo" class="panel space-y-6">
+        <div id="guia-demo" class="hidden card p-5 border-sky-400/30">
+          <div class="flex items-start justify-between gap-4">
+            <h2 class="font-vial text-lg font-semibold tracking-wide">Pruebe la plataforma en cinco minutos</h2>
+            <button id="guia-cerrar" class="text-muted hover:text-tinta text-xl leading-none" aria-label="Cerrar la guía">×</button>
+          </div>
+          <ol class="grid md:grid-cols-2 xl:grid-cols-4 gap-4 mt-4 text-sm">
+            <li class="guia-paso"><p class="font-semibold">Rastree un auto robado</p><p class="text-muted mt-1">Escriba <button class="underline text-tinta" data-guia-rastrear="RJKT83">RJKT-83</button> arriba: verá su viaje por la Ruta 5 hasta Linares y podrá emitir el expediente para Fiscalía.</p></li>
+            <li class="guia-paso"><p class="font-semibold">Despache una unidad</p><p class="text-muted mt-1">En <button class="underline text-tinta" data-guia-tab="mando">Mando</button>, asigne la unidad sugerida a un incidente y siga su llegada en el mapa.</p></li>
+            <li class="guia-paso"><p class="font-semibold">Sea el guardia</p><p class="text-muted mt-1">Abra la <a id="guia-terreno" class="underline text-tinta" target="_blank" rel="noopener" href="/terreno.html">app de terreno</a> en su celular y asígnese un incidente desde Mando.</p></li>
+            <li class="guia-paso"><p class="font-semibold">Vea el dron térmico</p><p class="text-muted mt-1">En <button class="underline text-tinta" data-guia-tab="drones">Drones</button>, abra la imagen térmica y el cruce con las patentes que pasaron cerca.</p></li>
+          </ol>
+        </div>
         <div class="card grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-x divide-y lg:divide-y-0 divide-linea overflow-hidden">
           <div class="kpi"><p class="kpi-label">Lecturas en 24 h</p><p id="kpi-lecturas" class="kpi-valor">—</p></div>
           <div class="kpi"><p class="kpi-label">Alertas en 24 h</p><p id="kpi-alertas" class="kpi-valor text-alerta">—</p></div>

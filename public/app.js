@@ -580,6 +580,19 @@ $('btn-importar-hotlist').addEventListener('click', () => {
   });
 });
 
+// -------------------------------------------------------- guía de la demo
+$('guia-cerrar').addEventListener('click', () => { $('guia-demo').classList.add('hidden'); try { sessionStorage.setItem('nexus-guia', 'no'); } catch { /* */ } });
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-guia-tab]');
+  if (t) { cambiarTab(t.dataset.guiaTab); return; }
+  const r = ev.target.closest('[data-guia-rastrear]');
+  if (r) {
+    cambiarTab('mapa');
+    $('ruta-patente').value = r.dataset.guiaRastrear;
+    window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(r.dataset.guiaRastrear));
+  }
+});
+
 // -------------------------------------------------------------- PANORAMA
 let diasPanorama = 7;
 const fmtN = (n) => Number(n || 0).toLocaleString('es-CL');
@@ -1073,6 +1086,9 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
     if (c.demo) {
       $('banner-demo').classList.remove('hidden');
       if (!$('motivo').value) $('motivo').value = 'Demostración';
+      let oculta = false; try { oculta = sessionStorage.getItem('nexus-guia') === 'no'; } catch { /* sin almacenamiento */ }
+      if (!oculta) $('guia-demo').classList.remove('hidden');
+      if (c.demoTerreno) $('guia-terreno').href = `/terreno.html#k=${encodeURIComponent(c.demoTerreno)}`;
     }
     $('b-color').innerHTML = '<option value="">Cualquiera</option>' + c.colores.map((x) => `<option value="${x}">${NOMBRE_COLOR[x] || x}</option>`).join('');
     if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
