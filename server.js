@@ -444,7 +444,10 @@ function crearApp(cfg, log = console) {
   app.get('/api/eventos', sesion, (req, res) => {
     const limite = Math.min(Number(req.query.limit) || 50, 200);
     const al = alcance(req);
-    const rows = db.prepare(`SELECT * FROM eventos WHERE ${al.sql} ORDER BY id DESC LIMIT ?`).all(...al.args, limite);
+    // Lo más reciente según la hora de captura (una lectura entregada tarde no salta al inicio del feed)
+    const desde = new Date(Date.now() - 6 * 3600e3).toISOString();
+    let rows = db.prepare(`SELECT * FROM eventos WHERE timestamp >= ? AND ${al.sql} ORDER BY timestamp DESC LIMIT ?`).all(desde, ...al.args, limite);
+    if (!rows.length) rows = db.prepare(`SELECT * FROM eventos WHERE ${al.sql} ORDER BY timestamp DESC LIMIT ?`).all(...al.args, limite);
     res.json(rows.map(filaEvento));
   });
 
