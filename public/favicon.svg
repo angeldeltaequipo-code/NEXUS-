@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="2" y="14" width="60" height="36" rx="6" fill="#F4F6F8" stroke="#12181E" stroke-width="3"/><text x="32" y="41" text-anchor="middle" font-family="Arial Narrow, Arial, sans-serif" font-weight="700" font-size="22" fill="#12181E">NX</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="NEXUS LPR"><g>
+  <rect x="1.00" y="1.00" width="62.00" height="62.00" rx="15.00" fill="#F4F6F8"/>
+  <path d="M20.00 45.00 L20.00 19.00" stroke="#12181E" stroke-width="7.20" stroke-linecap="round"/>
+  <path d="M44.00 45.00 L44.00 19.00" stroke="#12181E" stroke-width="7.20" stroke-linecap="round"/>
+  <path d="M20.00 19.00 L44.00 45.00" stroke="#2FBF71" stroke-width="7.20" stroke-linecap="round"/>
+  <circle cx="20.00" cy="45.00" r="5.60" fill="#12181E"/>
+  <circle cx="44.00" cy="19.00" r="5.60" fill="#12181E"/>
+</g></svg>
