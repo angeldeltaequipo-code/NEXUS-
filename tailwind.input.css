@@ -105,3 +105,16 @@
 /* Dron en el mapa */
 .marca-dron { width: 30px; height: 30px; filter: drop-shadow(0 0 6px rgba(14, 26, 38, 0.9)); cursor: default; }
 .marca-dron svg { width: 100%; height: 100%; }
+
+/* Mando: unidades e incidentes en el mapa */
+.marca-unidad { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font: 700 12px/1 'Barlow Condensed', sans-serif;
+  color: #0E1A26; border: 2px solid #0E1A26; box-shadow: 0 0 0 2px rgba(231, 237, 242, 0.85); cursor: default; }
+.marca-unidad-disponible { background: #38BDF8; }
+.marca-unidad-ocupada { background: #F2B640; }
+.marca-unidad-fuera, .marca-unidad-sin { background: #8EA2B5; opacity: 0.6; }
+.marca-incidente { width: 16px; height: 16px; transform: rotate(45deg); border: 3px solid #F2B640; background: rgba(14, 26, 38, 0.6); cursor: default; }
+.marca-incidente-alta { border-color: #F0464C; }
+.marca-incidente-baja { border-color: #8EA2B5; }
+.marca-incidente-abierto { animation: parpadeo-incidente 1.2s ease-in-out infinite; }
+@keyframes parpadeo-incidente { 50% { background: rgba(240, 70, 76, 0.6); } }
+@media (prefers-reduced-motion: reduce) { .marca-incidente-abierto { animation: none; } }

@@ -415,6 +415,131 @@ document.addEventListener('click', async (ev) => {
   }
 });
 
+// ----------------------------------------------------------------- MANDO
+const NOMBRE_ORIGEN = { patente: 'Patente', dron: 'Dron', sensor: 'Sensor', manual: 'Aviso' };
+const NOMBRE_TIPO_U = { guardia: 'Guardia', patrulla: 'Patrulla', brigada: 'Brigada', bomberos: 'Bomberos', rescate: 'Rescate' };
+const CLS_ESTADO_INC = { abierto: 'badge-alerta', asignado: 'badge-precaucion', en_camino: 'badge-precaucion', en_lugar: 'badge-ok', resuelto: 'badge-gris', descartado: 'badge-gris' };
+const durMin = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
+async function cargarMando() {
+  const [res, incs, uns] = await Promise.all([api('/api/mando/resumen'), api(`/api/incidentes${$('mando-filtro').value === 'todos' ? '?todos=1' : ''}`), api('/api/unidades')]);
+  $('km-abiertos').textContent = res.abiertos;
+  $('km-sin').textContent = res.sinAsignar;
+  $('km-disp').textContent = `${res.unidadesDisponibles}/${res.unidadesDisponibles + res.unidadesOcupadas}`;
+  $('km-llegada').textContent = res.llegadaPromedioMin == null ? '—' : `${res.llegadaPromedioMin} min`;
+  $('km-resueltos').textContent = res.resueltos24h;
+  marcarBadgeMando(res.sinAsignar);
+
+  $('incidentes-vacio').classList.toggle('hidden', incs.length > 0);
+  $('lista-incidentes').innerHTML = incs.map((i) => {
+    const abierto = !['resuelto', 'descartado'].includes(i.estado);
+    const sug = i.sugeridas || [];
+    return `<li class="px-5 py-4 space-y-2 ${i.prioridad === 'alta' && i.estado === 'abierto' ? 'bg-alerta/[0.06]' : ''}">
+      <div class="flex items-start gap-3">
+        <span class="mt-1.5 w-2.5 h-2.5 rotate-45 shrink-0 ${i.prioridad === 'alta' ? 'bg-alerta' : i.prioridad === 'media' ? 'bg-precaucion' : 'bg-muted'}" title="Prioridad ${esc(i.prioridad)}"></span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold">${esc(i.titulo)}</p>
+          <p class="text-xs text-muted">#${i.id} · ${NOMBRE_ORIGEN[i.origen] || esc(i.origen)} · ${hora(i.creado)} · hace ${durMin(i.minutos)}${i.comuna ? ` · ${esc(i.comuna)}` : ''}</p>
+          ${i.detalle ? `<p class="text-xs mt-1 text-tinta/80">${esc(i.detalle)}</p>` : ''}
+          ${i.unidad ? `<p class="text-xs mt-1"><span class="text-muted">Unidad:</span> ${esc(i.unidad.nombre)}${i.unidad.km != null && abierto ? ` <span class="text-muted">a ${i.unidad.km} km</span>` : ''}</p>` : ''}
+          ${i.cierre ? `<p class="text-xs mt-1"><span class="text-muted">Cierre:</span> ${esc(i.cierre)}</p>` : ''}
+        </div>
+        <span class="${CLS_ESTADO_INC[i.estado] || 'badge-gris'}">${esc(i.nombreEstado)}</span>
+      </div>
+      <div class="flex flex-wrap gap-2 pl-5">
+        ${i.estado === 'abierto' && sug.length ? sug.slice(0, 3).map((u, n) => `<button class="btn-mini ${n === 0 ? 'text-ok border-ok/50' : ''}" data-asignar="${i.id}" data-unidad="${esc(u.id)}">${n === 0 ? 'Asignar ' : ''}${esc(u.nombre)} · ${u.etaMin} min</button>`).join('') : ''}
+        ${i.estado === 'abierto' && !sug.length ? '<span class="text-xs text-muted self-center">Sin unidades disponibles cerca</span>' : ''}
+        ${i.lat != null ? `<button class="btn-mini" data-volar="${i.lng},${i.lat}">Ver en el mapa</button>` : ''}
+        <button class="btn-mini" data-bitacora="${i.id}">Bitácora</button>
+        ${i.origen === 'patente' ? `<button class="btn-mini" data-rastrear-inc="${esc(i.ref)}">Rastrear ${esc(i.ref)}</button>` : ''}
+        ${abierto ? `<button class="btn-mini" data-cerrar-inc="${i.id}" data-estado="resuelto">Resolver</button><button class="btn-mini" data-cerrar-inc="${i.id}" data-estado="descartado">Descartar</button>` : ''}
+      </div>
+    </li>`;
+  }).join('');
+
+  $('unidades-vacio').classList.toggle('hidden', uns.length > 0);
+  $('lista-unidades').innerHTML = uns.map((u) => `
+    <li class="px-5 py-3 flex items-center gap-3">
+      <span class="w-2.5 h-2.5 rounded-full shrink-0 ${!u.online ? 'bg-muted' : u.estado === 'ocupada' ? 'bg-precaucion' : u.estado === 'fuera' ? 'bg-muted' : 'bg-ok'}"></span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold truncate">${esc(u.nombre)}</p>
+        <p class="text-xs text-muted">${NOMBRE_TIPO_U[u.tipo] || esc(u.tipo)} · ${!u.online ? `sin señal, ${haceCuanto(u.ultimo_contacto)}` : u.estado === 'ocupada' ? `en incidente #${u.incidente ?? '—'}` : u.estado === 'fuera' ? 'fuera de servicio' : 'disponible'}</p>
+      </div>
+      ${u.lat != null ? `<button class="btn-mini" data-volar="${u.lng},${u.lat}">Ver</button>` : ''}
+      ${yo.rol === 'admin' ? `<button class="btn-mini" data-rotar-unidad="${esc(u.id)}">Nuevo link</button>` : ''}
+    </li>`).join('');
+}
+function marcarBadgeMando(n) {
+  $('badge-mando').textContent = n;
+  $('badge-mando').classList.toggle('hidden', !n);
+}
+function mostrarLinkUnidad(r) {
+  $('clave-unidad-id').textContent = r.id;
+  $('clave-unidad-link').textContent = `${location.origin}/terreno.html#k=${r.apiKey}`;
+  $('clave-unidad').classList.remove('hidden');
+  $('clave-unidad').scrollIntoView({ behavior: 'smooth' });
+}
+$('mando-filtro').addEventListener('change', () => cargarMando().catch((e) => toast(e.message, 'error')));
+$('btn-copiar-unidad').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('clave-unidad-link').textContent); toast('Link copiado'); } catch { toast('Seleccione y copie el link', 'error'); }
+});
+$('form-unidad').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api('/api/unidades', { method: 'POST', body: { id: $('un-id').value, nombre: $('un-nombre').value, tipo: $('un-tipo').value, comuna: $('un-comuna').value } });
+    ev.target.reset(); mostrarLinkUnidad(r); cargarMando();
+  } catch (e) { toast(e.message, 'error'); }
+});
+$('form-incidente').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    const r = await api('/api/incidentes', { method: 'POST', body: { titulo: $('ni-titulo').value, lat: $('ni-lat').value, lng: $('ni-lng').value, prioridad: $('ni-prioridad').value } });
+    ev.target.reset(); toast(`Incidente #${r.id} abierto`); cargarMando();
+  } catch (e) { toast(e.message, 'error'); }
+});
+document.addEventListener('click', async (ev) => {
+  const asg = ev.target.closest('[data-asignar]');
+  if (asg) {
+    try { await api(`/api/incidentes/${asg.dataset.asignar}/asignar`, { method: 'POST', body: { unidad: asg.dataset.unidad } }); toast('Unidad asignada. Ya lo ve en su celular'); cargarMando(); }
+    catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const cer = ev.target.closest('[data-cerrar-inc]');
+  if (cer) {
+    const nota = prompt(cer.dataset.estado === 'resuelto' ? '¿Cómo se resolvió?' : 'Motivo del descarte (ej. falsa alarma)');
+    if (nota === null) return;
+    try { await api(`/api/incidentes/${cer.dataset.cerrarInc}`, { method: 'PATCH', body: { estado: cer.dataset.estado, nota } }); cargarMando(); }
+    catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const rot = ev.target.closest('[data-rotar-unidad]');
+  if (rot) {
+    if (!confirm(`¿Generar un link nuevo para ${rot.dataset.rotarUnidad}? El celular actual quedará desvinculado.`)) return;
+    try { mostrarLinkUnidad(await api(`/api/unidades/${encodeURIComponent(rot.dataset.rotarUnidad)}/rotar`, { method: 'POST' })); } catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const ras = ev.target.closest('[data-rastrear-inc]');
+  if (ras) {
+    cambiarTab('mapa');
+    $('ruta-patente').value = ras.dataset.rastrearInc;
+    window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(ras.dataset.rastrearInc));
+    return;
+  }
+  const bit = ev.target.closest('[data-bitacora]');
+  if (bit) {
+    try {
+      const i = await api(`/api/incidentes/${bit.dataset.bitacora}`);
+      abrirModal(`Incidente #${i.id}`, `
+        <p class="font-semibold">${esc(i.titulo)}</p>
+        <p class="text-sm text-muted mt-1 mb-4">${esc(i.nombreEstado)} · abierto hace ${durMin(i.minutos)}${i.unidad ? ` · ${esc(i.unidad.nombre)}` : ''}</p>
+        <ol class="relative border-l border-linea ml-2 space-y-3">${i.bitacora.map((b) => `
+          <li class="pl-4"><span class="absolute -left-[5px] mt-1.5 w-2.5 h-2.5 rounded-full bg-muted"></span>
+            <p class="text-sm"><span class="font-vial text-muted mr-2">${hora(b.ts)}</span>${esc(b.accion)}${b.nota ? `: ${esc(b.nota)}` : ''}</p>
+            <p class="text-xs text-muted">${esc(b.quien)}</p></li>`).join('')}</ol>
+        ${i.mapa ? `<a class="btn-mini mt-4 inline-block" href="${esc(i.mapa)}" target="_blank" rel="noopener">Abrir en Google Maps</a>` : ''}`);
+    } catch (e) { toast(e.message, 'error'); }
+  }
+});
+
 // ---------------------------------------------------------------- DRONES
 const ESTADO_DET = { nueva: ['Sin atender', 'badge-termico'], revisada: ['Revisada', 'badge-gris'], rescate: ['Rescate en curso', 'badge-alerta'],
   rescatada: ['Rescatada', 'badge-ok'], descartada: ['Descartada', 'badge-gris'] };
@@ -765,7 +890,7 @@ $('btn-verificar-auditoria').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
+const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', mando: 'Centro de mando', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';
@@ -776,6 +901,7 @@ function cambiarTab(tab) {
   if (tab === 'investigacion') cargarInvestigacion().catch((e) => toast(e.message, 'error'));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('tab-activa', b.dataset.tab === tab));
+  if (tab === 'mando') cargarMando().catch((e) => toast(e.message, 'error'));
   if (tab === 'drones') cargarDrones().catch((e) => toast(e.message, 'error'));
   if (tab === 'camaras') cargarCamaras().catch((e) => toast(e.message, 'error'));
   if (tab === 'usuarios') cargarUsuarios().catch((e) => toast(e.message, 'error'));
@@ -850,6 +976,7 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
   } catch { /* opcional */ }
   refrescarVivo();
   setInterval(() => { if (tabActual === 'vivo' && !document.hidden) refrescarVivo(); }, 2000);
+  setInterval(() => { if (document.hidden) return; if (tabActual === 'mando') cargarMando().catch(() => {}); else api('/api/mando/resumen').then((r) => marcarBadgeMando(r.sinAsignar)).catch(() => {}); }, 4000);
   setInterval(() => { if (tabActual === 'drones' && !document.hidden) cargarDrones().catch(() => {}); }, 5000);
   setInterval(() => { if (['vivo', 'mapa'].includes(tabActual) && !document.hidden) window.NexusMapa.refrescar(); }, 5000);
 })();

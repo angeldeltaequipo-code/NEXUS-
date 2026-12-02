@@ -19,6 +19,8 @@
   let datos = { camaras: [], alertas: [], porRegion: [] };
   let aereo = { drones: [], detecciones: [] };
   let marcadoresDron = [];
+  let mando = { unidades: [], incidentes: [] };
+  let marcadoresMando = [];
   let ruta = null, seleccion = null, satelite = false, vista3d = false;
   let marcadoresRuta = [], marcadoresAlerta = [];
   let iniciando = null;
@@ -207,11 +209,33 @@
     }
   }
 
+  function actualizarMando() {
+    marcadoresMando.forEach((m) => m.remove());
+    marcadoresMando = [];
+    for (const i of mando.incidentes) {
+      const el = document.createElement('div');            // MapLibre mueve este con transform
+      const rombo = document.createElement('div');         // y el rombo gira por dentro
+      rombo.className = `marca-incidente marca-incidente-${i.prioridad}${i.estado === 'abierto' ? ' marca-incidente-abierto' : ''}`;
+      el.appendChild(rombo);
+      el.title = `#${i.id} ${i.titulo} · ${i.nombreEstado}${i.unidad ? ` · ${i.unidad.nombre}` : ''}`;
+      marcadoresMando.push(new maplibregl.Marker({ element: el }).setLngLat([i.lng, i.lat]).addTo(mapa));
+    }
+    for (const u of mando.unidades) {
+      if (u.lat == null) continue;
+      const el = document.createElement('div');
+      el.className = `marca-unidad marca-unidad-${u.online ? u.estado : 'sin'}`;
+      el.textContent = { patrulla: 'P', guardia: 'G', brigada: 'B', bomberos: 'F', rescate: 'R' }[u.tipo] || 'U';
+      el.title = `${u.nombre} · ${u.online ? ({ disponible: 'disponible', ocupada: `en incidente #${u.incidente}`, fuera: 'fuera de servicio' }[u.estado]) : 'sin señal'}`;
+      marcadoresMando.push(new maplibregl.Marker({ element: el }).setLngLat([u.lng, u.lat]).addTo(mapa));
+    }
+  }
+
   function actualizarCapas() {
     if (!mapa || !mapa.getSource('camaras')) return;
     mapa.getSource('camaras').setData(geoCamaras());
     if (mapa.getSource('aereas')) mapa.getSource('aereas').setData(geoAereas());
     actualizarDrones();
+    actualizarMando();
     mapa.getSource('ruta').setData(geoRuta());
 
     // Números del recorrido
@@ -389,7 +413,8 @@
   async function refrescar() {
     if (!mapa) return;
     try {
-      [datos, aereo] = await Promise.all([api('/api/mapa'), api('/api/mapa/aereo').catch(() => ({ drones: [], detecciones: [] }))]);
+      [datos, aereo, mando] = await Promise.all([api('/api/mapa'), api('/api/mapa/aereo').catch(() => ({ drones: [], detecciones: [] })),
+        api('/api/mapa/mando').catch(() => ({ unidades: [], incidentes: [] }))]);
       $('mapa-resumen').textContent =
         `${datos.camaras.length} cámaras · ${datos.camaras.filter((c) => c.online).length} en línea · ${new Set(datos.camaras.map((c) => c.comuna).filter(Boolean)).size} comunas`;
       panelRegiones(); panelAlertas(); panelCamara(); actualizarCapas();

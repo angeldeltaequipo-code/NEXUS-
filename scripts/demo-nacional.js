@@ -175,6 +175,56 @@ function telemetria(c) {
   await vuelo();
   console.log(`Dron ${DRON} en vuelo sobre Linares (vea la pestaña "Drones").`);
 
+  // ---- Mando: unidades en terreno en Linares que reciben y cierran incidentes
+  const UNIDADES = [
+    ['PAT-LINARES-01', 'Patrulla centro', 'patrulla', -35.8462, -71.5960],
+    ['PAT-LINARES-02', 'Patrulla poniente', 'patrulla', -35.8410, -71.6250],
+    ['GUA-PLAZA', 'Guardia Plaza de Armas', 'guardia', -35.8468, -71.5938],
+    ['BRI-RURAL', 'Brigada rural', 'brigada', -35.8600, -71.6150],
+    ['BOM-LINARES', 'Bomberos 2ª Compañía', 'bomberos', -35.8505, -71.5905],
+  ];
+  const unidades = [];
+  for (const [id, nombre, tipo, lat, lng] of UNIDADES) {
+    let r = await api('POST', '/api/unidades', { id, nombre, tipo, comuna: 'Linares', region: 'Maule' });
+    if (r.status !== 201) r = await api('POST', `/api/unidades/${id}/rotar`);
+    const u = { id, tipo, base: [lat, lng], lat, lng, k: { 'X-API-Key': r.json.apiKey }, enLugar: 0 };
+    await api('POST', '/api/terreno/posicion', { lat, lng, precision: 8 }, u.k);
+    unidades.push(u);
+  }
+  // Un piloto automático hace de cada unidad: va al incidente, llega y lo resuelve
+  const CIERRES = { vehiculo_buscado: 'Vehículo interceptado y entregado a Carabineros', clonacion: 'Vehículo fiscalizado, documentos retenidos',
+    panico: 'Situación controlada, sin lesionados', persona_detectada: 'Persona ubicada y acompañada, en buen estado', incendio: 'Foco controlado por Bomberos' };
+  const pasoUnidades = async () => {
+    for (const u of unidades) {
+      const m = (await api('GET', '/api/terreno/mision', null, u.k)).json.mision;
+      if (m && m.lat != null) {
+        if (m.estado === 'asignado') await api('POST', `/api/terreno/mision/${m.id}`, { accion: 'en_camino' }, u.k);
+        const dLat = m.lat - u.lat, dLng = m.lng - u.lng, dist = Math.hypot(dLat, dLng * 0.81) * 111;
+        const paso = (u.tipo === 'guardia' ? 0.05 : 0.14);           // km por ciclo (acelerado para la demo)
+        if (dist > 0.06) { const f = Math.min(1, paso / dist); u.lat += dLat * f; u.lng += dLng * f; }
+        else if (m.estado !== 'en_lugar') { await api('POST', `/api/terreno/mision/${m.id}`, { accion: 'en_lugar' }, u.k); u.enLugar = 0; }
+        else if (++u.enLugar > 14) await api('POST', `/api/terreno/mision/${m.id}`, { accion: 'resuelto', nota: CIERRES[m.tipo] || 'Procedimiento terminado' }, u.k);
+      } else {
+        // Patrullaje: se mueve cerca de su base
+        u.lat += (u.base[0] - u.lat) * 0.1 + (Math.random() - 0.5) * 0.0012;
+        u.lng += (u.base[1] - u.lng) * 0.1 + (Math.random() - 0.5) * 0.0012;
+      }
+      await api('POST', '/api/terreno/posicion', { lat: u.lat, lng: u.lng, precision: 6 + Math.round(Math.random() * 8) }, u.k);
+    }
+  };
+  // Si nadie asigna un incidente en 90 s, el "operador" de la demo asigna la unidad sugerida
+  const operadorDemo = async () => {
+    const incs = (await api('GET', '/api/incidentes')).json;
+    for (const i of Array.isArray(incs) ? incs : []) {
+      if (i.estado === 'abierto' && Date.now() - Date.parse(i.creado) > 90e3 && i.sugeridas && i.sugeridas[0]) {
+        await api('POST', `/api/incidentes/${i.id}/asignar`, { unidad: i.sugeridas[0].id });
+        return; // uno por vuelta: las sugerencias cambian después de cada asignación
+      }
+    }
+  };
+  await pasoUnidades();
+  console.log(`Unidades en terreno: ${unidades.length} (vea la pestaña "Mando"; app de terreno en /terreno.html)`);
+
   console.log(`Listo. Rastree ${ROBADO} (robado, Ruta 5) y ${CLONADA} (clonada) en "Mapa y rastreo";`);
   console.log(`en "Investigación" busque RJ*83 o el convoy de ${ROBADO} (lo acompaña ${ACOMPANANTE}).`);
 
@@ -199,6 +249,13 @@ function telemetria(c) {
       const r = await leer(c[0], enSantiago ? 'PXTV-61' : patenteAzar(), 0, enSantiago ? 'gris' : undefined);
       if (r.json.alerta) console.log(`ALERTA ${r.json.patente} en ${c[1]}`);
       await vuelo();
+      await pasoUnidades();
+      if (ciclo % 6 === 0) await operadorDemo();
+      // Cada tanto alguien aprieta un botón de pánico en el comercio de la plaza
+      if (ciclo % 150 === 75) {
+        await api('POST', '/api/sensores/evento', { tipo: 'panico', detalle: 'Comercio frente a la plaza' }, cam('CAM-LINARES-PLAZA'));
+        console.log('SENSOR: botón de pánico');
+      }
       // De vez en cuando el dron ve a alguien en el campo (cerca de su posición)
       if (ciclo % 120 === 60) {
         const o = orbita(ang);

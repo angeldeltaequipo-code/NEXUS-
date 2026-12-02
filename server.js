@@ -17,6 +17,7 @@ const geo = require('./lib/geo');
 const { crearFederacion } = require('./lib/federacion');
 const seg = require('./lib/seguridad');
 const { registrarDrones } = require('./lib/drones');
+const { crearMando } = require('./lib/mando');
 const { version } = require('./package.json');
 
 function crearApp(cfg, log = console) {
@@ -28,6 +29,7 @@ function crearApp(cfg, log = console) {
   const bitacora = seg.crearBitacora(db, claves.auditoria);
   const auth = crearAuth(db, cfg, claves.secretos);
   const notificador = crearNotificador(cfg, log);
+  const mando = crearMando({ db, notificador });
   const federacion = crearFederacion(cfg, db, log);
 
   // Primer arranque: crear administrador si no hay usuarios
@@ -47,7 +49,7 @@ function crearApp(cfg, log = console) {
 
   // Bitácora encadenada con HMAC: alterar o borrar un registro rompe la cadena
   const auditar = (req, accion, detalle) => bitacora.registrar({
-    usuario: req.usuario?.usuario || req.camara?.id || req.nodo?.id || 'anónimo', accion, detalle, ip: req.ip,
+    usuario: req.usuario?.usuario || req.unidad?.id || req.dron?.id || req.camara?.id || req.nodo?.id || 'anónimo', accion, detalle, ip: req.ip,
   });
 
   const app = express();
@@ -69,7 +71,8 @@ function crearApp(cfg, log = console) {
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': csp,
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+      // Solo la app de terreno puede pedir la ubicación del celular
+      'Permissions-Policy': `camera=(), microphone=(), geolocation=(${req.path === '/terreno.html' ? 'self' : ''}), payment=(), usb=(), interest-cohort=()`,
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Permitted-Cross-Domain-Policies': 'none',
@@ -247,6 +250,7 @@ function crearApp(cfg, log = console) {
     if (nivel) {
       notificador.alerta({ patente, motivo: tipo === 'CLONACION' ? `Posible clonación: ${motivo}` : motivo,
         nivel, camara: cam.id, ubicacion: [cam.ubicacion, cam.comuna].filter(Boolean).join(', '), timestamp: ts });
+      try { mando.desdeAlertaPatente({ patente, motivo, nivel, tipo, cam, ts }); } catch (e) { log.error(`[MANDO] ${e.message}`); }
       // Solo alertas generadas aquí suben al hub (evita bucles). Nunca lecturas normales.
       if (!nodo && federacion.activo) {
         federacion.enviarAlerta({
@@ -646,7 +650,9 @@ function crearApp(cfg, log = console) {
   });
 
   // ---- módulo aéreo (drones térmicos y rescate)
-  registrarDrones(app, { db, cfg, auth, sesion, alcance, auditar, conMotivo, notificador, seg, claves, express });
+  registrarDrones(app, { db, cfg, auth, sesion, alcance, auditar, conMotivo, notificador, seg, claves, express, mando });
+  // ---- mando: incidentes, unidades en terreno y despacho
+  mando.registrarRutas(app, { auth, sesion, alcance, auditar });
 
   /** Rastreo: recorrido de una patente, con distancias, velocidades y tramos imposibles */
   app.get('/api/ruta', sesion, conMotivo, (req, res) => {

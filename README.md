@@ -77,6 +77,7 @@ NEXUS_API_KEY=<clave> RTSP_URL=video-pasaje.mp4 python3 edge/edge_daemon.py
 
 ## Documentación
 
+- [docs/MANDO.md](docs/MANDO.md): centro de mando (incidentes, despacho, app de terreno para guardias y patrullas)
 - [docs/DRONES.md](docs/DRONES.md): módulo aéreo (drones térmicos, búsqueda y rescate, DGAC)
 
 | Documento | Contenido |

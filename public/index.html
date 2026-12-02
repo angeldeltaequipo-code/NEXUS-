@@ -20,6 +20,7 @@
     </div>
     <nav id="tabs" class="flex lg:flex-col gap-0.5 px-2 lg:px-3 py-2 lg:py-0 overflow-x-auto lg:overflow-visible flex-1">
       <button data-tab="vivo" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>En vivo</span></button>
+      <button data-tab="mando" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg><span>Mando</span><span id="badge-mando" class="hidden ml-auto min-w-[1.4rem] px-1.5 rounded-full bg-alerta text-white text-xs font-semibold text-center"></span></button>
       <button data-tab="mapa" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa y rastreo</span></button>
       <button data-tab="drones" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="3"/><circle cx="18.5" cy="5.5" r="3"/><circle cx="5.5" cy="18.5" r="3"/><circle cx="18.5" cy="18.5" r="3"/><path d="M8 8l2.5 2.5M16 8l-2.5 2.5M8 16l2.5-2.5M16 16l-2.5-2.5"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg><span>Drones</span></button>
       <button data-tab="investigacion" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.3-4.3"/></svg><span>Investigación</span></button>
@@ -151,6 +152,8 @@
             <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-ok"></span>En línea</span>
             <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-red-600"></span>Sin señal</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-ok border-2 border-sky-400"></span>Starlink</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-sky-400"></span>Unidad</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rotate-45 border-2 border-alerta"></span>Incidente</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-termico"></span>Persona (dron)</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-alerta"></span>Fuego (dron)</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full border-2 border-amber-500"></span>Batería baja</span>
@@ -181,6 +184,67 @@
     </section>
 
     <!-- ============================== INVESTIGACIÓN -->
+    <section id="tab-mando" class="panel hidden space-y-6">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="kpi"><p class="kpi-label">Incidentes abiertos</p><p id="km-abiertos" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Sin asignar</p><p id="km-sin" class="kpi-valor text-alerta">—</p></div>
+        <div class="kpi"><p class="kpi-label">Unidades disponibles</p><p id="km-disp" class="kpi-valor text-ok">—</p></div>
+        <div class="kpi"><p class="kpi-label">Llegada promedio (24 h)</p><p id="km-llegada" class="kpi-valor">—</p></div>
+        <div class="kpi"><p class="kpi-label">Resueltos en 24 h</p><p id="km-resueltos" class="kpi-valor">—</p></div>
+      </div>
+
+      <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="font-vial text-lg font-semibold tracking-wide">Incidentes</h2>
+            <select id="mando-filtro" class="input w-auto py-1 text-xs"><option value="abiertos">Abiertos</option><option value="todos">Últimas 24 h</option></select>
+          </div>
+          <ul id="lista-incidentes" class="divide-y divide-linea"></ul>
+          <p id="incidentes-vacio" class="hidden px-5 py-10 text-center text-sm text-muted">Sin incidentes abiertos. Las alertas críticas de patentes, las personas o fuegos que vean los drones y las alarmas aparecen aquí solos.</p>
+        </div>
+        <div class="space-y-6">
+          <div class="card">
+            <div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Unidades en terreno</h2></div>
+            <ul id="lista-unidades" class="divide-y divide-linea"></ul>
+            <p id="unidades-vacio" class="hidden px-5 py-8 text-center text-sm text-muted">No hay unidades. Registre guardias o patrullas para despacharlas desde aquí.</p>
+          </div>
+          <form id="form-incidente" class="card p-5 space-y-3">
+            <h2 class="font-vial text-lg font-semibold tracking-wide">Nuevo aviso</h2>
+            <input id="ni-titulo" required maxlength="160" placeholder="Qué ocurre (ej. riña en la plaza)" class="input">
+            <div class="grid grid-cols-2 gap-3">
+              <input id="ni-lat" type="number" step="any" required placeholder="Latitud" class="input">
+              <input id="ni-lng" type="number" step="any" required placeholder="Longitud" class="input">
+            </div>
+            <div class="flex gap-3">
+              <select id="ni-prioridad" class="input"><option value="alta">Prioridad alta</option><option value="media" selected>Prioridad media</option><option value="baja">Prioridad baja</option></select>
+              <button class="btn-primario shrink-0">Abrir incidente</button>
+            </div>
+            <p class="text-xs text-muted">Coordenadas: en Google Maps mantenga presionado el punto y copie los números.</p>
+          </form>
+        </div>
+      </div>
+
+      <div id="clave-unidad" class="hidden card p-5 border-precaucion/40 bg-precaucion/10">
+        <h3 class="text-sm font-semibold text-amber-100">Link de la unidad <span id="clave-unidad-id"></span>. Envíelo al celular del guardia; no se volverá a mostrar</h3>
+        <code id="clave-unidad-link" class="block mt-3 bg-panel border border-precaucion/30 rounded px-3 py-2 text-xs font-vial tracking-wide break-all"></code>
+        <button id="btn-copiar-unidad" class="btn-secundario mt-3">Copiar link</button>
+      </div>
+
+      <form id="form-unidad" class="card p-5 solo-admin space-y-3">
+        <h2 class="font-vial text-lg font-semibold tracking-wide">Registrar unidad</h2>
+        <div class="grid md:grid-cols-4 gap-3">
+          <label><span class="kpi-label">ID</span><input id="un-id" required placeholder="PAT-LINARES-01" class="input font-vial tracking-wide uppercase"></label>
+          <label><span class="kpi-label">Nombre</span><input id="un-nombre" required placeholder="Patrulla centro" class="input"></label>
+          <label><span class="kpi-label">Tipo</span><select id="un-tipo" class="input"><option value="patrulla">Patrulla</option><option value="guardia">Guardia</option><option value="brigada">Brigada municipal</option><option value="bomberos">Bomberos</option><option value="rescate">Rescate</option></select></label>
+          <label><span class="kpi-label">Comuna</span><input id="un-comuna" placeholder="Linares" class="input"></label>
+        </div>
+        <div class="flex items-center justify-between gap-4 flex-wrap">
+          <p class="text-xs text-muted max-w-2xl">La unidad abre el link en su celular: comparte su ubicación y recibe los incidentes que se le asignen. NEXUS sugiere la unidad más cercana; la asignación la decide siempre una persona.</p>
+          <button class="btn-primario">Registrar unidad</button>
+        </div>
+      </form>
+    </section>
+
     <section id="tab-drones" class="panel hidden space-y-6">
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div class="kpi"><p class="kpi-label">Drones en vuelo</p><p id="kd-vuelo" class="kpi-valor">—</p></div>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0E1A26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>NEXUS · Terreno</title>
+<link rel="stylesheet" href="/tailwind.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/marca/apple-touch-icon.png">
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Vincular el celular a una unidad -->
+  <main id="vincular" class="hidden min-h-screen flex flex-col justify-center p-6 max-w-md mx-auto">
+    <img src="/marca/logo.svg" alt="NEXUS LPR" class="h-9 w-auto self-start mb-10">
+    <h1 class="font-vial text-3xl font-semibold tracking-wide">Unidad en terreno</h1>
+    <p class="text-muted mt-2 mb-6">Pegue la clave que le entregó el centro de mando, o abra el link que le enviaron.</p>
+    <form id="form-clave" class="space-y-3">
+      <input id="clave" required autocomplete="off" placeholder="nxu_…" class="input py-3 text-base font-vial tracking-wide">
+      <button class="btn-primario w-full py-3 text-base">Vincular este celular</button>
+    </form>
+    <p id="error-clave" class="hidden text-alerta text-sm mt-3"></p>
+  </main>
+
+  <!-- Pantalla de la unidad -->
+  <main id="app" class="hidden min-h-screen flex flex-col max-w-md mx-auto">
+    <header class="flex items-center gap-3 px-5 pt-5 pb-4 border-b border-linea">
+      <img src="/marca/isotipo.svg" alt="" class="h-8 w-8">
+      <div class="min-w-0 flex-1">
+        <p id="u-nombre" class="font-vial text-lg font-semibold tracking-wide truncate">Unidad</p>
+        <p id="u-detalle" class="text-xs text-muted truncate"></p>
+      </div>
+      <span id="gps" class="badge-gris">GPS…</span>
+    </header>
+
+    <section id="sin-mision" class="flex-1 flex flex-col items-center justify-center text-center px-8 py-10">
+      <span id="estado-punto" class="w-4 h-4 rounded-full bg-ok mb-5"></span>
+      <p id="estado-texto" class="font-vial text-2xl font-semibold tracking-wide">Disponible</p>
+      <p class="text-muted mt-2">Cuando el centro de mando le asigne un incidente aparecerá aquí, con sonido y vibración.</p>
+      <button id="btn-fuera" class="btn-secundario mt-8 py-3 px-5">Pasar a fuera de servicio</button>
+    </section>
+
+    <section id="mision" class="hidden flex-1 flex flex-col px-5 py-5 gap-4">
+      <div class="card p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <span id="m-prioridad" class="badge-alerta">Alta</span>
+          <span id="m-estado" class="badge-gris"></span>
+          <span id="m-numero" class="ml-auto text-xs text-muted"></span>
+        </div>
+        <h2 id="m-titulo" class="font-vial text-2xl font-semibold tracking-wide leading-tight"></h2>
+        <p id="m-detalle" class="text-sm text-muted mt-2"></p>
+        <p id="m-distancia" class="font-vial text-4xl font-semibold tracking-wide mt-5"></p>
+        <a id="m-navegar" target="_blank" rel="noopener" class="btn-primario w-full py-3 text-base mt-4 text-center block">Navegar al lugar</a>
+      </div>
+      <button id="m-accion" class="w-full py-5 rounded-lg font-vial text-2xl font-semibold tracking-wide bg-ok text-noche"></button>
+      <div class="grid grid-cols-2 gap-3">
+        <button id="m-apoyo" class="py-4 rounded-lg font-semibold bg-alerta/15 text-alerta border border-alerta/40">Pedir apoyo</button>
+        <button id="m-nota" class="py-4 rounded-lg font-semibold bg-white/[0.06] border border-linea">Agregar nota</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 class="text-sm font-semibold">Bitácora</h3></div>
+        <ul id="m-bitacora" class="divide-y divide-linea text-sm"></ul>
+      </div>
+    </section>
+
+    <footer class="px-5 py-4 text-xs text-muted flex justify-between border-t border-linea">
+      <span>Su posición se envía al centro de mando mientras esta pantalla está abierta.</span>
+      <button id="btn-desvincular" class="underline shrink-0 ml-3">Desvincular</button>
+    </footer>
+  </main>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-3 rounded-md bg-alzado border border-linea text-sm shadow-lg"></div>
+  <script src="/terreno.js"></script>
+</body>
+</html>
