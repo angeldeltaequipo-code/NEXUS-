@@ -564,6 +564,22 @@ document.addEventListener('click', async (ev) => {
   }
 });
 
+// ------------------------------------------------- importar lista de encargos
+$('btn-importar-hotlist').addEventListener('click', () => {
+  abrirModal('Importar encargos', `
+    <p class="text-sm text-muted mb-3">Una línea por vehículo: <span class="font-vial text-tinta">PATENTE; motivo; CRITICA o PRECAUCION; vencimiento AAAA-MM-DD</span>. Solo la patente es obligatoria; sin nivel se carga como crítica.</p>
+    <textarea id="imp-texto" rows="10" class="input font-vial tracking-wide" placeholder="RJKT-83; Robo con violencia; CRITICA; 2027-01-31&#10;HL-4521; Vehículo no autorizado; PRECAUCION"></textarea>
+    <div class="flex justify-end mt-3"><button id="imp-cargar" class="btn-primario">Cargar encargos</button></div>
+    <p id="imp-resultado" class="text-sm mt-3"></p>`);
+  $('imp-cargar').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/hotlist/importar', { method: 'POST', body: { texto: $('imp-texto').value } });
+      $('imp-resultado').textContent = `${r.agregadas} encargos cargados${r.invalidas.length ? `. Líneas con patente inválida: ${r.invalidas.join(', ')}` : ''}.`;
+      if (typeof refrescarVivo === 'function') refrescarVivo();
+    } catch (e) { $('imp-resultado').textContent = e.message; }
+  });
+});
+
 // -------------------------------------------------------------- PANORAMA
 let diasPanorama = 7;
 const fmtN = (n) => Number(n || 0).toLocaleString('es-CL');

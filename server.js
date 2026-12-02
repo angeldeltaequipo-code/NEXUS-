@@ -481,6 +481,34 @@ function crearApp(cfg, log = console) {
     res.status(201).json({ patente, motivo, nivel, vence });
   });
 
+  /**
+   * POST /api/hotlist/importar — Carga una lista de encargos (por ejemplo, la que entrega Carabineros
+   * o la Fiscalía). Una línea por vehículo: PATENTE; motivo; CRITICA|PRECAUCION; AAAA-MM-DD (opcional).
+   */
+  app.post('/api/hotlist/importar', auth.requiereSesion('admin'), noEnDemo, (req, res) => {
+    const lineas = String(req.body?.texto || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lineas.length) return res.status(400).json({ error: 'Pegue al menos una línea' });
+    if (lineas.length > 5000) return res.status(400).json({ error: 'Máximo 5.000 líneas por carga' });
+    const ins = db.prepare(`INSERT INTO hotlist (patente, motivo, nivel, vence, creado_por) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(patente) DO UPDATE SET motivo = excluded.motivo, nivel = excluded.nivel, vence = excluded.vence, creado_por = excluded.creado_por`);
+    const invalidas = [];
+    let agregadas = 0;
+    db.transaction(() => {
+      lineas.forEach((l, i) => {
+        const [p, motivo, nivel, vence] = l.split(/[;\t]|,(?=\s*\S)/).map((x) => (x || '').trim());
+        const patente = normalizar(p);
+        // Formato chileno estricto: BBCC-12 (nuevo) o AB-1234 (antiguo)
+        if (!patente || !/^([A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(patente.replace(/-/g, ''))) { invalidas.push(i + 1); return; }
+        const niv = String(nivel || '').toUpperCase().replace('Í', 'I');
+        ins.run(patente, (motivo || 'Encargo importado').slice(0, 120), ['CRITICA', 'PRECAUCION'].includes(niv) ? niv : 'CRITICA',
+          /^\d{4}-\d{2}-\d{2}$/.test(vence || '') ? vence : null, req.usuario.usuario);
+        agregadas++;
+      });
+    })();
+    auditar(req, 'HOTLIST_IMPORTAR', { agregadas, invalidas: invalidas.length });
+    res.json({ agregadas, invalidas });
+  });
+
   app.delete('/api/hotlist/:patente', sesion, noEnDemo, (req, res) => {
     const patente = normalizar(req.params.patente);
     const r = db.prepare('DELETE FROM hotlist WHERE patente = ?').run(patente);

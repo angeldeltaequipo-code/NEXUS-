@@ -70,3 +70,13 @@ test('expediente: exige motivo, sella el contenido con foto y se verifica sin ex
   const op = await s.login('op2', 'Turno-noche-2026');
   assert.equal((await s.req('GET', `/api/expedientes/${e.json.folio}`, { headers: op })).status, 404);
 });
+
+test('hotlist: importación masiva con líneas inválidas informadas', async () => {
+  const ck = await s.login('admin', ADMIN);
+  const r = await s.req('POST', '/api/hotlist/importar', { headers: ck, body: { texto: 'BBCC-12; Robo; CRITICA; 2099-01-01\nHL-4521; No autorizado; PRECAUCION\nNOPATENTE; x\nzz' } });
+  assert.equal(r.json.agregadas, 2);
+  assert.deepEqual(r.json.invalidas, [3, 4]);
+  const lista = (await s.req('GET', '/api/hotlist', { headers: ck })).json;
+  assert.equal(lista.find((h) => h.patente === 'HL-4521').nivel, 'PRECAUCION');
+  assert.equal(lista.find((h) => h.patente === 'BBCC-12').vence, '2099-01-01');
+});
