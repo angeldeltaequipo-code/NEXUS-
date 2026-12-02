@@ -439,5 +439,14 @@
   /** Centra el mapa en un punto (lo usa la vista de drones) */
   function volar(lng, lat, zoom = 16) { if (mapa) mapa.flyTo({ center: [lng, lat], zoom, duration: 1400 }); }
 
-  window.NexusMapa = { iniciar, refrescar, rastrear, volar };
+  /** Espera un clic en el mapa y devuelve sus coordenadas (para ubicar un aviso nuevo) */
+  async function elegirPunto() {
+    await iniciar();
+    return new Promise((resolver) => {
+      mapa.getCanvas().style.cursor = 'crosshair';
+      mapa.once('click', (ev) => { mapa.getCanvas().style.cursor = ''; resolver({ lat: ev.lngLat.lat, lng: ev.lngLat.lng }); });
+    });
+  }
+
+  window.NexusMapa = { iniciar, refrescar, rastrear, volar, elegirPunto };
 })();

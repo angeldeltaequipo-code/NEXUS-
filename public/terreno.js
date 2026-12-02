@@ -77,6 +77,7 @@
   function pintar(datos) {
     const u = datos.unidad;
     $('u-nombre').textContent = u.nombre;
+    if (u.id === 'DEMO-VISITA') $('nota-posicion').textContent = 'Demostración: su ubicación real no se guarda; el centro de mando lo ve en Linares.';
     $('u-detalle').textContent = `${u.id} · ${{ guardia: 'Guardia', patrulla: 'Patrulla', brigada: 'Brigada', bomberos: 'Bomberos', rescate: 'Rescate', tecnico: 'Técnico' }[u.tipo] || u.tipo}`;
     mision = datos.mision;
     if (mision && mision.id !== misionVista) { alertar(); misionVista = mision.id; toast('Nueva misión asignada'); }

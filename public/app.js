@@ -504,6 +504,14 @@ $('form-unidad').addEventListener('submit', async (ev) => {
     ev.target.reset(); mostrarLinkUnidad(r); cargarMando();
   } catch (e) { toast(e.message, 'error'); }
 });
+$('ni-elegir').addEventListener('click', async () => {
+  cambiarTab('mapa');
+  toast('Haga clic en el mapa donde ocurre el incidente');
+  const p = await window.NexusMapa.elegirPunto();
+  $('ni-lat').value = p.lat.toFixed(6); $('ni-lng').value = p.lng.toFixed(6);
+  cambiarTab('mando');
+  $('ni-titulo').focus();
+});
 $('form-incidente').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try {
