@@ -452,7 +452,10 @@ async function cargarMando() {
           ${i.cierre ? `<p class="text-xs mt-1"><span class="text-muted">Cierre:</span> ${esc(i.cierre)}</p>` : ''}
           ${i.prediccion && i.prediccion.siguientes.length ? `<div class="mt-2 rounded-md border border-sky-400/30 bg-sky-400/[0.06] px-3 py-2 text-xs">
             <p class="text-sky-300 font-semibold">Próximas cámaras probables <span class="text-muted font-normal">(visto hace ${durMin(i.prediccion.vistaHaceMin)} en ${esc(i.prediccion.desde)})</span></p>
-            ${i.prediccion.siguientes.map((p) => `<p class="mt-1">${esc(p.lugar)}${p.comuna ? `, ${esc(p.comuna)}` : ''} <span class="text-muted">· ${p.probabilidad}% de los vehículos · llegan en ~${p.minutos} min</span></p>`).join('')}
+            ${i.prediccion.siguientes.map((p) => `<div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>${esc(p.lugar)}${p.comuna ? `, ${esc(p.comuna)}` : ''} <span class="text-muted">· ${p.probabilidad}% de los vehículos · llegan en ~${p.minutos} min</span></span>
+              ${p.intercepta ? `<button class="btn-mini ${p.intercepta.aTiempo ? 'text-ok border-ok/50' : ''}" data-interceptar="${i.id}" data-unidad="${esc(p.intercepta.id)}" data-lugar="${esc(p.lugar)}" data-lat="${p.lat}" data-lng="${p.lng}">${p.intercepta.aTiempo ? 'Interceptar con' : 'Enviar'} ${esc(p.intercepta.nombre)} · ${p.intercepta.etaMin} min</button>` : ''}
+            </div>`).join('')}
           </div>` : ''}
         </div>
         <span class="${CLS_ESTADO_INC[i.estado] || 'badge-gris'}">${esc(i.nombreEstado)}</span>
@@ -513,6 +516,15 @@ document.addEventListener('click', async (ev) => {
   if (asg) {
     try { await api(`/api/incidentes/${asg.dataset.asignar}/asignar`, { method: 'POST', body: { unidad: asg.dataset.unidad } }); toast('Unidad asignada. Ya lo ve en su celular'); cargarMando(); }
     catch (e) { toast(e.message, 'error'); }
+    return;
+  }
+  const itc = ev.target.closest('[data-interceptar]');
+  if (itc) {
+    try {
+      await api(`/api/incidentes/${itc.dataset.interceptar}/asignar`, { method: 'POST', body: { unidad: itc.dataset.unidad } });
+      await api(`/api/incidentes/${itc.dataset.interceptar}`, { method: 'PATCH', body: { encuentro: { lat: Number(itc.dataset.lat), lng: Number(itc.dataset.lng), lugar: itc.dataset.lugar } } });
+      toast(`Unidad enviada a ${itc.dataset.lugar}`); cargarMando();
+    } catch (e) { toast(e.message, 'error'); }
     return;
   }
   const cer = ev.target.closest('[data-cerrar-inc]');
