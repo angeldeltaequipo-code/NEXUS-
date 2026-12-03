@@ -69,17 +69,22 @@ function crearApp(cfg, log = console) {
   const origenesMapa = cfg.mapaEnLinea
     ? [...new Set([cfg.mapaEstilo, cfg.mapaSatelite].map((u) => { try { return new URL(u.replace(/\{[a-z]\}/g, '0')).origin; } catch { return null; } }).filter(Boolean))].join(' ')
     : '';
-  const csp = [
-    "default-src 'self'", `img-src 'self' data: blob: ${origenesMapa}`.trim(), "style-src 'self'", "script-src 'self'",
+  // El sitio público (nexuslpr.com, /sitio/…) muestra fotos de Linares alojadas en Wikimedia Commons.
+  const FOTOS_SITIO = 'https://upload.wikimedia.org';
+  const cspPara = (extraImg) => [
+    "default-src 'self'", `img-src 'self' data: blob: ${origenesMapa} ${extraImg}`.trim(), "style-src 'self'", "script-src 'self'",
     "worker-src 'self' blob:", `connect-src 'self' ${origenesMapa}`.trim(), "frame-ancestors 'none'",
     "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');
+  const cspApp = cspPara('');
+  const cspSitio = cspPara(FOTOS_SITIO);
+  const esPaginaSitio = (req) => req.path === '/' || req.path.startsWith('/sitio/');
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': csp,
+      'Content-Security-Policy': esPaginaSitio(req) ? cspSitio : cspApp,
       // Solo la app de terreno puede pedir la ubicación del celular
       'Permissions-Policy': `camera=(), microphone=(), geolocation=(${req.path === '/terreno.html' ? 'self' : ''}), payment=(), usb=(), interest-cohort=()`,
       'Cross-Origin-Opener-Policy': 'same-origin',
