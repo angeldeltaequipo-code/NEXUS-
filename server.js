@@ -334,6 +334,75 @@ function crearApp(cfg, log = console) {
     res.json({ ok: true, camara: req.camara.id, hora: new Date().toISOString() });
   });
 
+  // ============================================ adaptadores de cámaras reales
+  // Las cámaras ANPR comerciales (Plate Recognizer, Hikvision) envían su propio
+  // formato de webhook. Estos adaptadores lo traducen al flujo interno de NEXUS
+  // sin que el cliente tenga que programar nada en la cámara.
+
+  /** Resuelve la cámara por su API key (header X-API-Key o ?key= en la URL). */
+  function camaraPorKey(key) {
+    if (!key) return null;
+    const cam = db.prepare('SELECT * FROM camaras WHERE api_key_hash = ? AND activa = 1').get(sha256(String(key)));
+    if (cam) db.prepare('UPDATE camaras SET ultimo_contacto = ? WHERE id = ?').run(new Date().toISOString(), cam.id);
+    return cam || null;
+  }
+
+  /** Plate Recognizer Stream — webhook JSON. Config: Webhook target con URL
+   *  https://<host>/api/webhook/platerecognizer?key=<API_KEY_DE_LA_CAMARA> */
+  app.post('/api/webhook/platerecognizer', (req, res) => {
+    const cam = camaraPorKey(req.get('X-API-Key') || req.query.key);
+    if (!cam) return res.status(401).json({ error: 'API key inválida (use X-API-Key o ?key=)' });
+    let data = req.body || {};
+    if (typeof data.json === 'string') { try { data = JSON.parse(data.json); } catch { /* se ignora */ } }
+    const d = (data && typeof data.data === 'object') ? data.data : data;
+    const results = Array.isArray(d.results) ? d.results : [];
+    if (!results.length) return res.status(422).json({ error: 'El webhook no trae resultados de patente' });
+    const lecturas = [];
+    for (const r of results.slice(0, 10)) {
+      const a = analizar(typeof r.plate === 'string' ? r.plate : '');
+      if (!a) continue;
+      const color = (r.vehicle && typeof r.vehicle.color === 'string') ? r.vehicle.color : (typeof r.color === 'string' ? r.color : null);
+      const pr = procesarLectura({
+        patente: a.patente, lecturaCruda: String(r.plate || '').slice(0, 32),
+        confianza: formatoConfianza(r.score), ts: horaCaptura(d.timestamp || r.timestamp), cam, color,
+      });
+      lecturas.push({ id: pr.id, patente: a.patente, estado: pr.estado, nivel: pr.nivel, alerta: pr.alerta });
+    }
+    if (!lecturas.length) return res.status(422).json({ error: 'Ninguna lectura correspondió a una patente chilena' });
+    res.status(201).json({ ok: true, camara: cam.id, lecturas });
+  });
+
+  /** Hikvision ISAPI — evento de "HTTP Listening" (ANPR). Acepta JSON o XML.
+   *  URL del listener: https://<host>/api/webhook/hikvision?key=<API_KEY> */
+  const extraerPatenteHik = (body, texto) => {
+    const b = body || {};
+    const cand = b?.ANPR?.licensePlate || b?.Plate?.plateNumber || b?.plateNumber
+      || b?.AccessControllerEvent?.cardNo || b?.licensePlate;
+    if (typeof cand === 'string' && cand.trim()) return cand;
+    if (typeof texto === 'string') {
+      const m = texto.match(/<(?:licensePlate|plateNumber)>\s*([^<]+?)\s*<\/(?:licensePlate|plateNumber)>/i);
+      if (m) return m[1];
+    }
+    return '';
+  };
+  app.post('/api/webhook/hikvision',
+    express.text({ type: ['application/xml', 'text/xml', 'text/plain', 'application/octet-stream'], limit: '64kb' }),
+    (req, res) => {
+      const cam = camaraPorKey(req.get('X-API-Key') || req.query.key);
+      if (!cam) return res.status(401).json({ error: 'API key inválida (use X-API-Key o ?key=)' });
+      const texto = typeof req.body === 'string' ? req.body : '';
+      const bodyObj = (req.body && typeof req.body === 'object') ? req.body : {};
+      const cruda = extraerPatenteHik(bodyObj, texto);
+      const a = analizar(cruda);
+      if (!a) return res.status(422).json({ error: 'No se encontró una patente chilena en el evento', lectura: String(cruda).slice(0, 32) });
+      const conf = bodyObj?.ANPR?.confidenceLevel ?? bodyObj?.confidenceLevel;
+      const pr = procesarLectura({
+        patente: a.patente, lecturaCruda: String(cruda).slice(0, 32),
+        confianza: formatoConfianza(conf), ts: horaCaptura(bodyObj?.dateTime || bodyObj?.ANPR?.captureTime), cam,
+      });
+      res.status(201).json({ ok: true, camara: cam.id, id: pr.id, patente: a.patente, estado: pr.estado, nivel: pr.nivel, alerta: pr.alerta });
+    });
+
   // ======================================================== federación (hub)
   /** Un nodo comunal reporta una alerta (solo alertas, nunca tránsito normal) */
   app.post('/api/federacion/eventos', auth.requiereNodo, (req, res) => {

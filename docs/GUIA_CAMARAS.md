@@ -79,3 +79,37 @@ RTSP como cualquier otra cámara.
 También puede grabar con el celular un video del pasaje (de frente, a la altura
 donde irá la cámara) y usarlo como `RTSP_URL=/ruta/video.mp4`: el sistema lo
 procesa a velocidad real como si fuera una cámara.
+
+## Cámaras ANPR comerciales (webhook directo, sin PC)
+
+Una cámara ANPR de calidad (p. ej. **Hikvision DeepinView iDS-2CD7A46G0/P**)
+lee la patente dentro de la propia cámara. En vez de un mini PC con el daemon,
+puede enviar cada lectura **directo a NEXUS** por webhook. NEXUS trae dos
+adaptadores que traducen el formato de la cámara al flujo interno:
+
+| Cámara / software | Endpoint NEXUS |
+| --- | --- |
+| Plate Recognizer Stream | `POST /api/webhook/platerecognizer?key=<API_KEY>` |
+| Hikvision (HTTP Listening ANPR) | `POST /api/webhook/hikvision?key=<API_KEY>` |
+
+### Pasos
+
+1. En el panel, cree la cámara (**Admin → Cámaras**) y copie su **API key**
+   (empieza con `nxk_`). Es la credencial del nodo; trátela como una contraseña.
+2. Configure el destino en la cámara:
+   - **Plate Recognizer Stream:** agregue un *Webhook target* con la URL
+     `https://<su-dominio>/api/webhook/platerecognizer?key=<API_KEY>` y formato JSON.
+   - **Hikvision:** en *Configuración → Red → Servicio de alarma / HTTP Listening*,
+     apunte a `https://<su-dominio>/api/webhook/hikvision?key=<API_KEY>`
+     (acepta JSON o XML del evento ANPR).
+3. Listo: cada patente leída entra, se cruza con la hotlist, detecta clonación,
+   avisa y queda en el expediente, igual que una lectura del daemon.
+
+> La API key viaja en la URL porque muchas cámaras no permiten cabeceras
+> personalizadas. Use **siempre HTTPS** (Cloudflare) y, si la cámara lo permite,
+> envíe la key además en la cabecera `X-API-Key`. La clave se puede rotar en
+> cualquier momento desde **Admin → Cámaras → Rotar clave**.
+
+Si la cámara **no** tiene ANPR embebido, use el daemon del borde (secciones
+anteriores): cualquier cámara IP con buen encuadre sirve con el software de
+lectura corriendo en un mini PC.
