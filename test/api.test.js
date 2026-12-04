@@ -104,6 +104,25 @@ test('historial filtra por patente y queda auditado', async () => {
   assert.match(await csv.text(), /RJKT-83/);
 });
 
+test('exportación CSV neutraliza inyección de fórmulas de planilla', async () => {
+  // Campos de origen externo (estado y ubicación reenviados por un nodo federado,
+  // o guardados por un edge) pueden empezar con un carácter de fórmula y ejecutarse
+  // al abrir el CSV en Excel/Sheets. Se simula un evento ya almacenado con esos datos.
+  db.prepare("INSERT INTO eventos (pasaje, patente, estado, nivel, camara, timestamp) VALUES (?,?,?,?,?,?)")
+    .run('@SUM(1+1)', 'CSVX-10', '=HYPERLINK("http://malo.cl")', 'CRITICA', 'CAM-EDGE-01', new Date().toISOString());
+  const csv = await (await fetch(`${base}/api/historial.csv?patente=CSVX-10`, { headers: { Cookie: cookie } })).text();
+  assert.match(csv, /CSVX-10/);
+  // Las celdas peligrosas quedan forzadas a texto con comilla simple antepuesta...
+  assert.match(csv, /"'=HYPERLINK/);
+  assert.match(csv, /"'@SUM/);
+  // ...y ninguna celda del archivo arranca con un carácter de fórmula.
+  for (const linea of csv.replace(/^﻿/, '').split('\n')) {
+    for (const celda of linea.split(',')) {
+      assert.ok(!/^"[=+\-@\t\r]/.test(celda), `celda inicia con carácter de fórmula: ${celda}`);
+    }
+  }
+});
+
 test('operador no puede administrar cámaras ni usuarios', async () => {
   assert.equal((await req('POST', '/api/usuarios', { headers: { Cookie: cookie }, body: { usuario: 'guardia', password: 'Turno-noche-2026', rol: 'operador' } })).status, 201);
   const l = await req('POST', '/api/login', { body: { usuario: 'guardia', password: 'Turno-noche-2026' } });
