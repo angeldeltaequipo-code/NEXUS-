@@ -153,6 +153,19 @@ function crearApp(cfg, log = console) {
   // ================================================================ público
   app.get('/api/salud', (req, res) => res.json({ ok: true, version, demo: cfg.demo, ...(cfg.demo ? { demoUsuario: 'demo', demoPassword: cfg.demoPassword } : {}) }));
 
+  /** Estado público: solo agregados, sin dato sensible. Para que un municipio o un
+   *  monitor de uptime (UptimeRobot, etc.) verifique que el servicio está operativo. */
+  app.get('/estado.json', (req, res) => {
+    let activas = 0, online = 0;
+    try {
+      const limite = new Date(Date.now() - cfg.camaraOfflineMin * 60e3).toISOString();
+      activas = db.prepare('SELECT COUNT(*) n FROM camaras WHERE activa = 1').get().n;
+      online = db.prepare('SELECT COUNT(*) n FROM camaras WHERE activa = 1 AND ultimo_contacto IS NOT NULL AND ultimo_contacto >= ?').get(limite).n;
+    } catch { /* la BD puede estar iniciando */ }
+    res.set('Cache-Control', 'public, max-age=30');
+    res.json({ servicio: 'NEXUS LPR', operativo: true, version, ts: new Date().toISOString(), camaras: { activas, online } });
+  });
+
   app.post('/api/login', limiteLoginIp, auth.limiteLogin, (req, res) => {
     const { usuario, password, codigo } = req.body || {};
     const r = auth.intentarLogin({ usuario, password, codigo, ip: req.ip });
@@ -719,6 +732,37 @@ function crearApp(cfg, log = console) {
   app.get('/api/camaras', sesion, (req, res) => {
     const al = alcance(req);
     res.json(db.prepare(`SELECT * FROM camaras WHERE ${al.sql} ORDER BY region, comuna, id`).all(...al.args).map(filaCamara));
+  });
+
+  /** Resumen de salud de la flota: totales y la lista de cámaras que necesitan atención. */
+  app.get('/api/camaras/salud', sesion, (req, res) => {
+    const al = alcance(req);
+    const camaras = db.prepare(`SELECT * FROM camaras WHERE ${al.sql}`).all(...al.args).map(filaCamara);
+    const activas = camaras.filter((c) => c.activa);
+    const staleMs = Math.max(cfg.camaraOfflineMin * 3, 30) * 60e3; // telemetría vieja: 3x el umbral offline, mín 30 min
+    const atencion = [];
+    for (const c of activas) {
+      const motivos = [];
+      if (!c.online) motivos.push('sin señal');
+      if (c.bateria_baja) motivos.push(`batería ${c.telemetria.bateria_pct}%`);
+      if (c.telemetria_ts && Date.parse(c.telemetria_ts) < Date.now() - staleMs) motivos.push('telemetría atrasada');
+      if (motivos.length) atencion.push({
+        id: c.id, nombre: c.nombre, comuna: c.comuna, ubicacion: c.ubicacion,
+        motivo: motivos.join(', '), ultimo_contacto: c.ultimo_contacto,
+        bateria_pct: c.telemetria ? c.telemetria.bateria_pct ?? null : null,
+      });
+    }
+    const online = activas.filter((c) => c.online).length;
+    res.json({
+      total: camaras.length,
+      activas: activas.length,
+      online,
+      offline: activas.length - online,
+      bateria_baja: activas.filter((c) => c.bateria_baja).length,
+      disponibilidad_pct: activas.length ? Math.round((online / activas.length) * 1000) / 10 : null,
+      atencion,
+      ts: new Date().toISOString(),
+    });
   });
 
   app.post('/api/camaras', soloAdmin, (req, res) => {

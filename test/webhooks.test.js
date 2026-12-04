@@ -75,3 +75,23 @@ test('Hikvision: la alerta de hotlist se refleja en la lectura del webhook', asy
   assert.equal(r.json.alerta, true);
   assert.equal(r.json.nivel, 'CRITICA');
 });
+
+test('estado público: operativo, sin datos sensibles, sin sesión', async () => {
+  const r = await req('GET', '/estado.json');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.operativo, true);
+  assert.equal(r.json.servicio, 'NEXUS LPR');
+  assert.ok(typeof r.json.camaras.activas === 'number');
+  // no debe filtrar ningún dato sensible (patentes, eventos)
+  assert.ok(!/patente|eventos|lectura/i.test(JSON.stringify(r.json)));
+});
+
+test('salud de flota: exige sesión y resume la flota', async () => {
+  assert.equal((await req('GET', '/api/camaras/salud')).status, 401);
+  const r = await req('GET', '/api/camaras/salud', { headers: { Cookie: cookie } });
+  assert.equal(r.status, 200);
+  assert.ok(r.json.activas >= 1);
+  assert.ok(Array.isArray(r.json.atencion));
+  assert.equal(r.json.online + r.json.offline, r.json.activas);
+  assert.ok(r.json.disponibilidad_pct >= 0 && r.json.disponibilidad_pct <= 100);
+});
