@@ -89,6 +89,16 @@
 
       <!-- ============================== EN VIVO -->
       <section id="tab-vivo" class="panel space-y-6">
+        <div class="grid xl:grid-cols-[minmax(0,1fr)_400px] gap-6">
+          <div class="card overflow-hidden">
+            <div id="hueco-vivo"><div id="mapa-div" class="mapa-lienzo" role="region" aria-label="Mapa de Chile con las cámaras de la red"></div></div>
+          </div>
+          <div class="card flex flex-col overflow-hidden xl:h-[calc(64vh+2px)] min-h-[460px]">
+            <div class="card-head"><h2>Lecturas en vivo</h2><span class="text-xs text-muted">Cada 2 segundos</span></div>
+            <ul id="tabla-eventos" class="flex-1 overflow-y-auto"></ul>
+            <p id="sin-eventos" class="px-5 py-12 text-center text-sm text-muted">Esperando lecturas de las cámaras.</p>
+          </div>
+        </div>
         <div id="guia-demo" class="hidden card p-5 border-sky-400/30">
           <div class="flex items-start justify-between gap-4">
             <h2 class="font-vial text-lg font-semibold tracking-wide">Pruebe la plataforma en cinco minutos</h2>
@@ -107,17 +117,6 @@
           <div class="kpi"><p class="kpi-label">Vehículos buscados</p><p id="kpi-hotlist" class="kpi-valor">—</p></div>
           <div class="kpi"><p class="kpi-label">Cámaras en línea</p><p id="kpi-camaras" class="kpi-valor">—</p></div>
           <div class="kpi"><p class="kpi-label">Confianza de lectura</p><p id="kpi-confianza" class="kpi-valor">—</p></div>
-        </div>
-
-        <div class="grid xl:grid-cols-[minmax(0,1fr)_400px] gap-6">
-          <div class="card overflow-hidden">
-            <div id="hueco-vivo"><div id="mapa-div" class="mapa-lienzo" role="region" aria-label="Mapa de Chile con las cámaras de la red"></div></div>
-          </div>
-          <div class="card flex flex-col overflow-hidden xl:h-[calc(64vh+2px)] min-h-[460px]">
-            <div class="card-head"><h2>Lecturas en vivo</h2><span class="text-xs text-muted">Cada 2 segundos</span></div>
-            <ul id="tabla-eventos" class="flex-1 overflow-y-auto"></ul>
-            <p id="sin-eventos" class="px-5 py-12 text-center text-sm text-muted">Esperando lecturas de las cámaras.</p>
-          </div>
         </div>
 
         <div class="grid lg:grid-cols-3 gap-6">
