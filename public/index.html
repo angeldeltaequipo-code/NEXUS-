@@ -314,6 +314,40 @@
         <h2 class="font-vial text-lg font-semibold tracking-wide">Casos listos para accionar</h2>
         <p class="text-sm text-muted mt-1">Los analistas del sistema revisan lecturas, cruces y alertas, y entregan casos ya sintetizados y priorizados. Cada caso enlaza a su evidencia. <span class="text-muted">(Datos de demostración.)</span></p>
       </div>
+
+      <div class="card p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="font-vial text-lg font-semibold tracking-wide">Laboratorio de agentes</h2>
+            <p class="text-sm text-muted mt-1">Crea un agente con una misión. Consulta tus datos reales y entrega un resumen auditado, listo para accionar y apoyar al equipo investigativo.</p>
+          </div>
+          <button id="agente-nuevo" class="btn-primario shrink-0">+ Crear agente</button>
+        </div>
+        <form id="agente-form" class="hidden mt-4 grid sm:grid-cols-2 gap-3">
+          <label class="block"><span class="text-xs text-muted">Distintivo del agente</span>
+            <input id="agente-nombre" class="input w-full mt-1 font-vial tracking-wide uppercase" placeholder="CÓNDOR-LINARES" maxlength="40" autocomplete="off"></label>
+          <label class="block"><span class="text-xs text-muted">Misión</span>
+            <select id="agente-mision" class="input w-full mt-1">
+              <option value="encargos_comuna">Encargos por robo en una comuna</option>
+              <option value="clonacion">Detección de clonación de patentes</option>
+              <option value="red">Estado de la red (cámaras caídas / puntos ciegos)</option>
+            </select></label>
+          <label class="block"><span class="text-xs text-muted">Comuna (opcional — vacío = todo su alcance)</span>
+            <input id="agente-comuna" class="input w-full mt-1" placeholder="Linares" maxlength="80" autocomplete="off"></label>
+          <label class="block"><span class="text-xs text-muted">Ventana de tiempo</span>
+            <select id="agente-horas" class="input w-full mt-1">
+              <option value="6">Últimas 6 horas</option>
+              <option value="24" selected>Últimas 24 horas</option>
+              <option value="72">Últimas 72 horas</option>
+            </select></label>
+          <div class="sm:col-span-2 flex flex-wrap gap-2 items-center">
+            <button type="submit" class="btn-primario">Ejecutar agente</button>
+            <button type="button" id="agente-cancelar" class="btn-secundario">Cancelar</button>
+            <span class="text-xs text-muted">Cada corrida queda registrada en bitácora (quién, cuándo, qué). Sin puertas traseras.</span>
+          </div>
+        </form>
+        <div id="agentes-resultados" class="mt-4 space-y-4"></div>
+      </div>
       <div class="grid xl:grid-cols-2 gap-6">
 
         <article class="card p-5">
@@ -665,5 +699,6 @@
   <script type="module" src="/maplibre-carga.js"></script>
   <script src="/mapa.js"></script>
   <script src="/app.js"></script>
+  <script src="/agentes-lab.js" defer></script>
 </body>
 </html>

@@ -574,6 +574,106 @@ function crearApp(cfg, log = console) {
     res.json(db.prepare("SELECT * FROM hotlist WHERE vence IS NULL OR vence >= date('now') ORDER BY id DESC").all());
   });
 
+  // ---- Laboratorio de agentes: consultas auditadas que devuelven un caso ya sintetizado.
+  // Determinista y trazable (cada corrida queda en bitácora): apto como evidencia (Ley 21.719).
+  app.post('/api/agentes/consulta', sesion, (req, res) => {
+    const body = req.body || {};
+    const mision = String(body.mision || '').trim();
+    const horas = Math.min(Math.max(Number(body.horas) || 24, 1), 168);
+    const desde = new Date(Date.now() - horas * 3600e3).toISOString();
+    // Un operador comunal queda fijado a su comuna; uno nacional puede filtrar por la pedida.
+    const comunaPedida = typeof body.comuna === 'string' ? body.comuna.trim().slice(0, 80) : '';
+    const comunaFiltro = req.usuario.comuna || comunaPedida || null;
+    const ambito = comunaFiltro || 'toda la red';
+    const km = (a, b) => { // haversine, km
+      const R = 6371, r = Math.PI / 180;
+      const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+      const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+    };
+    let out;
+
+    if (mision === 'encargos_comuna') {
+      const where = ['e.timestamp >= ?', "(h.vence IS NULL OR h.vence >= date('now'))"];
+      const args = [desde];
+      if (comunaFiltro) { where.push('e.comuna = ?'); args.push(comunaFiltro); }
+      const rows = db.prepare(`SELECT e.patente, e.camara, e.comuna, e.timestamp, h.motivo, h.nivel
+        FROM eventos e JOIN hotlist h ON h.patente = e.patente
+        WHERE ${where.join(' AND ')} ORDER BY e.timestamp DESC LIMIT 400`).all(...args);
+      const vistos = new Map();
+      for (const r of rows) if (!vistos.has(r.patente)) vistos.set(r.patente, r); // la más reciente por patente
+      const items = [...vistos.values()].map((r) => ({
+        patente: r.patente, motivo: r.motivo, nivel: r.nivel,
+        detalle: `${r.camara} · ${r.comuna || '—'}`, timestamp: r.timestamp,
+      }));
+      const criticas = items.filter((i) => i.nivel === 'CRITICA').length;
+      out = {
+        titulo: `Vehículos con encargo vigente en ${ambito}`,
+        nivel: criticas ? 'alta' : (items.length ? 'media' : 'baja'),
+        resumen: items.length
+          ? `${items.length} vehículo(s) con encargo vigente vistos en ${ambito} en las últimas ${horas} h${criticas ? `, ${criticas} crítico(s)` : ''}.`
+          : `Sin vehículos con encargo vigente en ${ambito} en las últimas ${horas} h.`,
+        recomendacion: criticas ? 'Emitir expediente y alertar a Carabineros.' : 'Vigilancia dirigida en el sector.',
+        items,
+      };
+    } else if (mision === 'clonacion') {
+      const where = ['timestamp >= ?', 'lat IS NOT NULL', 'lng IS NOT NULL'];
+      const args = [new Date(Date.now() - Math.min(horas, 48) * 3600e3).toISOString()];
+      if (comunaFiltro) { where.push('comuna = ?'); args.push(comunaFiltro); }
+      const rows = db.prepare(`SELECT patente, camara, comuna, timestamp, lat, lng FROM eventos
+        WHERE ${where.join(' AND ')} ORDER BY patente, timestamp`).all(...args);
+      const porPatente = new Map();
+      for (const r of rows) { if (!porPatente.has(r.patente)) porPatente.set(r.patente, []); porPatente.get(r.patente).push(r); }
+      const items = [];
+      for (const [patente, ev] of porPatente) {
+        for (let i = 1; i < ev.length; i++) {
+          const a = ev[i - 1], b = ev[i];
+          const dt = (Date.parse(b.timestamp) - Date.parse(a.timestamp)) / 3600e3; // h
+          if (dt <= 0) continue;
+          const d = km(a, b);
+          const vel = d / dt;
+          if (d > 15 && vel > 160) { // salto físicamente imposible
+            items.push({ patente, nivel: 'CRITICA',
+              detalle: `${Math.round(d)} km en ${Math.round(dt * 60)} min (${Math.round(vel)} km/h)`,
+              timestamp: b.timestamp });
+            break;
+          }
+        }
+      }
+      out = {
+        titulo: `Posible clonación de patente en ${ambito}`,
+        nivel: items.length ? 'alta' : 'baja',
+        resumen: items.length
+          ? `${items.length} patente(s) leídas en puntos a velocidad imposible — alta probabilidad de clonación.`
+          : `Sin indicios de clonación en ${ambito} en las últimas ${Math.min(horas, 48)} h.`,
+        recomendacion: 'Verificar inscripción del vehículo original y seguir el duplicado.',
+        items,
+      };
+    } else if (mision === 'red') {
+      const al = alcance(req);
+      const cams = db.prepare(`SELECT * FROM camaras WHERE activa = 1 AND ${al.sql}`).all(...al.args).map(filaCamara);
+      const items = cams.filter((c) => !c.online || c.bateria_baja).map((c) => ({
+        patente: c.id, nivel: !c.online ? 'CRITICA' : 'PRECAUCION',
+        detalle: `${c.nombre} · ${c.comuna || '—'} · ${!c.online ? 'sin señal' : `batería ${c.telemetria?.bateria_pct ?? '?'}%`}`,
+        timestamp: c.ultimo_contacto,
+      }));
+      out = {
+        titulo: `Estado de la red en ${ambito}`,
+        nivel: items.some((i) => i.nivel === 'CRITICA') ? 'alta' : (items.length ? 'media' : 'baja'),
+        resumen: items.length
+          ? `${items.length} cámara(s) requieren atención en ${ambito}: ${items.filter((i) => i.nivel === 'CRITICA').length} sin señal.`
+          : `Red operativa en ${ambito}: sin cámaras caídas ni batería baja.`,
+        recomendacion: 'Enviar técnico a las cámaras sin señal; revisar puntos ciegos.',
+        items,
+      };
+    } else {
+      return res.status(400).json({ error: 'Misión no reconocida' });
+    }
+
+    auditar(req, 'AGENTE_CONSULTA', { mision, comuna: ambito, horas, resultados: out.items.length });
+    res.json({ mision, comuna: ambito, horas, generado: new Date().toISOString(), ...out });
+  });
+
   /** POST /api/hotlist — Agrega o actualiza un encargo */
   app.post('/api/hotlist', sesion, (req, res) => {
     const body = req.body || {};
