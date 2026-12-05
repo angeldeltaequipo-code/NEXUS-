@@ -340,6 +340,12 @@
               <option value="24" selected>Últimas 24 horas</option>
               <option value="72">Últimas 72 horas</option>
             </select></label>
+          <label class="block sm:col-span-2"><span class="text-xs text-muted">Programación</span>
+            <select id="agente-cadencia" class="input w-full mt-1">
+              <option value="manual" selected>Manual — corre cuando lo ejecutas</option>
+              <option value="6h">Automático — cada 6 horas</option>
+              <option value="diario">Automático — una vez al día</option>
+            </select></label>
           <div class="sm:col-span-2 flex flex-wrap gap-2 items-center">
             <button type="submit" class="btn-primario">Ejecutar agente</button>
             <button type="button" id="agente-cancelar" class="btn-secundario">Cancelar</button>

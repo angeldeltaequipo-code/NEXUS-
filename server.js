@@ -576,21 +576,20 @@ function crearApp(cfg, log = console) {
 
   // ---- Laboratorio de agentes: consultas auditadas que devuelven un caso ya sintetizado.
   // Determinista y trazable (cada corrida queda en bitácora): apto como evidencia (Ley 21.719).
-  app.post('/api/agentes/consulta', sesion, (req, res) => {
-    const body = req.body || {};
-    const mision = String(body.mision || '').trim();
-    const horas = Math.min(Math.max(Number(body.horas) || 24, 1), 168);
-    const desde = new Date(Date.now() - horas * 3600e3).toISOString();
-    // Un operador comunal queda fijado a su comuna; uno nacional puede filtrar por la pedida.
-    const comunaPedida = typeof body.comuna === 'string' ? body.comuna.trim().slice(0, 80) : '';
-    const comunaFiltro = req.usuario.comuna || comunaPedida || null;
+  const kmEntre = (a, b) => { // haversine, km
+    const R = 6371, r = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+  };
+
+  // Ejecuta una misión y devuelve el caso. comunaUsuario (si el operador es comunal) tiene prioridad.
+  function ejecutarMision({ comunaUsuario, mision, comuna, horas }) {
+    const km = kmEntre;
+    horas = Math.min(Math.max(Number(horas) || 24, 1), 168);
+    const comunaFiltro = comunaUsuario || (typeof comuna === 'string' && comuna.trim() ? comuna.trim().slice(0, 80) : null);
     const ambito = comunaFiltro || 'toda la red';
-    const km = (a, b) => { // haversine, km
-      const R = 6371, r = Math.PI / 180;
-      const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
-      const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
-      return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
-    };
+    const desde = new Date(Date.now() - horas * 3600e3).toISOString();
     let out;
 
     if (mision === 'encargos_comuna') {
@@ -650,8 +649,9 @@ function crearApp(cfg, log = console) {
         items,
       };
     } else if (mision === 'red') {
-      const al = alcance(req);
-      const cams = db.prepare(`SELECT * FROM camaras WHERE activa = 1 AND ${al.sql}`).all(...al.args).map(filaCamara);
+      const cams = (comunaFiltro
+        ? db.prepare('SELECT * FROM camaras WHERE activa = 1 AND comuna = ?').all(comunaFiltro)
+        : db.prepare('SELECT * FROM camaras WHERE activa = 1').all()).map(filaCamara);
       const items = cams.filter((c) => !c.online || c.bateria_baja).map((c) => ({
         patente: c.id, nivel: !c.online ? 'CRITICA' : 'PRECAUCION',
         detalle: `${c.nombre} · ${c.comuna || '—'} · ${!c.online ? 'sin señal' : `batería ${c.telemetria?.bateria_pct ?? '?'}%`}`,
@@ -667,12 +667,78 @@ function crearApp(cfg, log = console) {
         items,
       };
     } else {
-      return res.status(400).json({ error: 'Misión no reconocida' });
+      const e = new Error('Misión no reconocida'); e.code = 400; throw e;
     }
 
-    auditar(req, 'AGENTE_CONSULTA', { mision, comuna: ambito, horas, resultados: out.items.length });
-    res.json({ mision, comuna: ambito, horas, generado: new Date().toISOString(), ...out });
+    return { mision, comuna: ambito, horas, generado: new Date().toISOString(), ...out };
+  }
+
+  // Consulta ad-hoc (sin guardar)
+  app.post('/api/agentes/consulta', sesion, (req, res) => {
+    try {
+      const b = req.body || {};
+      const data = ejecutarMision({ comunaUsuario: req.usuario.comuna, mision: b.mision, comuna: b.comuna, horas: b.horas });
+      auditar(req, 'AGENTE_CONSULTA', { mision: data.mision, comuna: data.comuna, horas: data.horas, resultados: data.items.length });
+      res.json(data);
+    } catch (e) { res.status(e.code === 400 ? 400 : 500).json({ error: e.message }); }
   });
+
+  // CRUD de agentes guardados (compartidos entre operadores)
+  app.get('/api/agentes', sesion, (req, res) => {
+    const rows = db.prepare('SELECT * FROM agentes ORDER BY id DESC').all();
+    res.json(rows.map((a) => ({
+      id: a.id, nombre: a.nombre, mision: a.mision, comuna: a.comuna, horas: a.horas, cadencia: a.cadencia,
+      creado_por: a.creado_por, creado: a.creado, ultima_corrida: a.ultima_corrida,
+      ultimo_resultado: a.ultimo_resultado ? JSON.parse(a.ultimo_resultado) : null,
+    })));
+  });
+  app.post('/api/agentes', sesion, (req, res) => {
+    const b = req.body || {};
+    const nombre = String(b.nombre || '').trim().slice(0, 40) || 'SIN NOMBRE';
+    const mision = String(b.mision || '').trim();
+    if (!['encargos_comuna', 'clonacion', 'red'].includes(mision)) return res.status(400).json({ error: 'Misión inválida' });
+    const comuna = typeof b.comuna === 'string' && b.comuna.trim() ? b.comuna.trim().slice(0, 80) : null;
+    const horas = Math.min(Math.max(Number(b.horas) || 24, 1), 168);
+    const cadencia = ['manual', '6h', 'diario'].includes(b.cadencia) ? b.cadencia : 'manual';
+    const info = db.prepare('INSERT INTO agentes (nombre,mision,comuna,horas,cadencia,creado_por) VALUES (?,?,?,?,?,?)')
+      .run(nombre, mision, comuna, horas, cadencia, req.usuario.usuario);
+    auditar(req, 'AGENTE_CREAR', { id: info.lastInsertRowid, nombre, mision, comuna: comuna || 'toda la red', cadencia });
+    res.status(201).json({ id: info.lastInsertRowid, nombre, mision, comuna, horas, cadencia, creado_por: req.usuario.usuario, ultima_corrida: null, ultimo_resultado: null });
+  });
+  app.delete('/api/agentes/:id', sesion, (req, res) => {
+    db.prepare('DELETE FROM agentes WHERE id = ?').run(req.params.id);
+    auditar(req, 'AGENTE_ELIMINAR', { id: req.params.id });
+    res.json({ ok: true });
+  });
+  app.post('/api/agentes/:id/ejecutar', sesion, (req, res) => {
+    const a = db.prepare('SELECT * FROM agentes WHERE id = ?').get(req.params.id);
+    if (!a) return res.status(404).json({ error: 'Agente no encontrado' });
+    try {
+      const data = ejecutarMision({ comunaUsuario: req.usuario.comuna, mision: a.mision, comuna: a.comuna, horas: a.horas });
+      db.prepare('UPDATE agentes SET ultima_corrida = ?, ultimo_resultado = ? WHERE id = ?').run(data.generado, JSON.stringify(data), a.id);
+      auditar(req, 'AGENTE_EJECUTAR', { id: a.id, nombre: a.nombre, resultados: data.items.length });
+      res.json(data);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Scheduler: corre los agentes programados cuando vencen y cachea el último caso.
+  const VENCE = { '6h': 6 * 3600e3, diario: 24 * 3600e3 };
+  function correrAgentesProgramados() {
+    try {
+      const ags = db.prepare("SELECT * FROM agentes WHERE cadencia IN ('6h','diario')").all();
+      for (const a of ags) {
+        const venc = VENCE[a.cadencia];
+        if (a.ultima_corrida && (Date.now() - Date.parse(a.ultima_corrida)) < venc) continue;
+        try {
+          const data = ejecutarMision({ comunaUsuario: null, mision: a.mision, comuna: a.comuna, horas: a.horas });
+          db.prepare('UPDATE agentes SET ultima_corrida = ?, ultimo_resultado = ? WHERE id = ?').run(data.generado, JSON.stringify(data), a.id);
+          bitacora.registrar({ usuario: 'sistema', accion: 'AGENTE_PROGRAMADO', detalle: { id: a.id, nombre: a.nombre, resultados: data.items.length }, ip: null });
+        } catch (_) { /* una misión que falla no frena a las demás */ }
+      }
+    } catch (_) { /* tabla aún no lista */ }
+  }
+  setInterval(correrAgentesProgramados, 5 * 60e3).unref?.();
+  setTimeout(correrAgentesProgramados, 8000).unref?.();
 
   /** POST /api/hotlist — Agrega o actualiza un encargo */
   app.post('/api/hotlist', sesion, (req, res) => {
