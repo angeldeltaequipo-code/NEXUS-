@@ -1,0 +1,43 @@
+/* ===== NEXUS C2 — capa de consola de mando ===== */
+/* Barra de clasificación: lenguaje de centro de operaciones (DTG, zona, amenaza). */
+
+:root{
+  --c2-amber:#e8a63a; --c2-cyan:#35c9bd; --c2-green:#32cc7a; --c2-red:#f5444f;
+  --c2-head:#0c1420; --c2-line:#1b2735; --c2-ink:#e6edf3; --c2-muted:#8293a3;
+  --c2-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+
+/* acento superior sutil, firma de sistema en vivo */
+.c2-clasif{
+  position:relative;
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:6px 16px;min-height:32px;
+  background:var(--c2-head);
+  border-bottom:1px solid var(--c2-line);
+  font-family:var(--c2-mono);font-size:11px;letter-spacing:.06em;
+}
+.c2-clasif::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--c2-cyan),transparent);opacity:.55;
+}
+.c2-lg{font-weight:700;letter-spacing:.14em;color:var(--c2-ink)}
+.c2-lg b{color:var(--c2-cyan);font-weight:700}
+.c2-tag{
+  color:#0a0f16;background:var(--c2-amber);
+  padding:2px 8px;border-radius:2px;font-weight:600;font-size:10px;letter-spacing:.16em;
+}
+.c2-seg{color:var(--c2-muted);letter-spacing:.1em}
+.c2-seg b{color:var(--c2-ink);font-weight:600}
+.c2-amber{color:var(--c2-amber)!important}
+.c2-r{margin-left:auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.c2-dtg{color:var(--c2-ink);letter-spacing:.08em}
+.c2-ok{color:var(--c2-green);display:inline-flex;align-items:center;gap:6px}
+.c2-dot{width:7px;height:7px;border-radius:50%;background:var(--c2-green);
+  box-shadow:0 0 7px var(--c2-green);animation:c2pulse 2.4s ease-in-out infinite}
+@keyframes c2pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+@media (max-width:640px){
+  .c2-hide-sm{display:none}
+  .c2-r{gap:10px}
+  .c2-clasif{gap:10px;font-size:10px}
+}
