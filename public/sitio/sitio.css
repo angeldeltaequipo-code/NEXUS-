@@ -317,3 +317,11 @@ p{color:var(--gris)}
   .srv-card-ancha .srv-ic{grid-row:auto}
   .srv-hero{padding-top:110px}
 }
+
+/* Posicionamiento de marca: "Seguridad" */
+.hero-kicker{display:inline-block;font-family:var(--sans);font-size:.8rem;font-weight:700;
+  letter-spacing:.16em;text-transform:uppercase;color:#fff;margin-bottom:20px;
+  padding:7px 16px;border:1px solid rgba(255,255,255,.35);border-radius:999px;
+  background:rgba(47,191,113,.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.pie-lema{font-family:var(--serif);font-size:1.15rem;color:rgba(244,241,234,.9);
+  margin:-28px 0 44px;max-width:520px}
