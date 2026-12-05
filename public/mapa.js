@@ -31,11 +31,11 @@
       version: 8,
       sources: { pais: { type: 'geojson', data: '/mapa/chile.geojson', attribution: 'Natural Earth' } },
       layers: [
-        { id: 'fondo', type: 'background', paint: { 'background-color': '#0A141E' } },
-        { id: 'vecinos', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'fill-color': '#122130' } },
-        { id: 'vecinos-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'line-color': '#24394D', 'line-width': 0.8 } },
-        { id: 'chile', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'fill-color': '#1A2E40' } },
-        { id: 'chile-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'line-color': '#4A647C', 'line-width': 1 } },
+        { id: 'fondo', type: 'background', paint: { 'background-color': '#070C11' } },
+        { id: 'vecinos', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'fill-color': '#0B131C' } },
+        { id: 'vecinos-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'vecino'], paint: { 'line-color': '#1B2735', 'line-width': 0.8 } },
+        { id: 'chile', type: 'fill', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'fill-color': '#0F1F2A' } },
+        { id: 'chile-borde', type: 'line', source: 'pais', filter: ['==', ['get', 'tipo'], 'chile'], paint: { 'line-color': '#2F6A66', 'line-width': 1.1 } },
       ],
     };
   }
