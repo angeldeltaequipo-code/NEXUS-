@@ -327,17 +327,17 @@ p{color:var(--gris)}
   margin:-28px 0 44px;max-width:520px}
 
 /* =====================================================
-   Header oscuro difuminado (el logo tiene letras claras)
+   Header claro (Flock) + wordmark en tinta, legible
    ===================================================== */
 .barra-pill{
-  background:rgba(8,8,9,.82);
-  border:1px solid rgba(255,255,255,.16);
-  box-shadow:0 0 0 1px rgba(255,255,255,.04), 0 10px 44px rgba(255,255,255,.10), 0 6px 20px rgba(0,0,0,.45);
+  background:rgba(246,244,239,.82);
+  border:1px solid rgba(222,216,204,.9);
+  box-shadow:var(--sombra-sutil);
 }
-.barra-nav a{color:rgba(255,255,255,.82)}
-.barra-nav a:hover{color:#fff}
-.barra-nav a[aria-current="page"]{color:#fff}
-.barra .pill-oscuro{background:var(--verde);color:#0b1a12;border-color:transparent}
-.barra .pill-oscuro:hover{background:#45cf82}
-.barra .pill-claro{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
-.barra .pill-claro:hover{background:rgba(255,255,255,.12)}
+.barra-marca{display:flex;align-items:center;gap:11px}
+.barra-marca img{height:30px;width:30px}
+.barra-logotipo{display:flex;align-items:baseline;gap:7px;line-height:1}
+.barra-logotipo b{font-family:var(--sans);font-weight:700;font-size:1.18rem;letter-spacing:.015em;color:var(--tinta)}
+.barra-logotipo em{font-family:var(--sans);font-style:normal;font-weight:600;font-size:.8rem;letter-spacing:.14em;color:var(--gris-claro)}
+.barra-nav a{color:var(--gris)}
+.barra-nav a:hover,.barra-nav a[aria-current="page"]{color:var(--tinta)}
