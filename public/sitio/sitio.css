@@ -325,3 +325,19 @@ p{color:var(--gris)}
   background:rgba(47,191,113,.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .pie-lema{font-family:var(--serif);font-size:1.15rem;color:rgba(244,241,234,.9);
   margin:-28px 0 44px;max-width:520px}
+
+/* =====================================================
+   Header oscuro difuminado (el logo tiene letras claras)
+   ===================================================== */
+.barra-pill{
+  background:rgba(17,30,23,.72);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 10px 34px rgba(10,16,12,.28);
+}
+.barra-nav a{color:rgba(255,255,255,.82)}
+.barra-nav a:hover{color:#fff}
+.barra-nav a[aria-current="page"]{color:#fff}
+.barra .pill-oscuro{background:var(--verde);color:#0b1a12;border-color:transparent}
+.barra .pill-oscuro:hover{background:#45cf82}
+.barra .pill-claro{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.barra .pill-claro:hover{background:rgba(255,255,255,.12)}
