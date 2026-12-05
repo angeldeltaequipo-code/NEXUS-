@@ -246,7 +246,11 @@ p{color:var(--gris)}
    Footer (oscuro)
    ===================================================== */
 .pie{background:var(--bosque);color:var(--crema);padding:72px 0 40px}
-.pie-logo img{height:34px;width:auto;margin-bottom:46px}
+.pie-logo{display:inline-flex;align-items:center;gap:12px;margin-bottom:26px}
+.pie-logo img{height:36px;width:36px;margin:0}
+.pie-logotipo{display:flex;align-items:baseline;gap:8px;line-height:1}
+.pie-logotipo b{font-family:var(--sans);font-weight:700;font-size:1.32rem;letter-spacing:.015em;color:var(--crema)}
+.pie-logotipo em{font-family:var(--sans);font-style:normal;font-weight:600;font-size:.86rem;letter-spacing:.14em;color:rgba(244,241,234,.5)}
 .pie-cols{display:grid;grid-template-columns:repeat(3,auto);gap:70px;margin-bottom:50px}
 .pie-cols h4{font-family:var(--sans);font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
   color:rgba(244,241,234,.5);margin-bottom:18px}
@@ -324,7 +328,7 @@ p{color:var(--gris)}
   padding:7px 16px;border:1px solid rgba(255,255,255,.35);border-radius:999px;
   background:rgba(47,191,113,.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .pie-lema{font-family:var(--serif);font-size:1.15rem;color:rgba(244,241,234,.9);
-  margin:-28px 0 44px;max-width:520px}
+  margin:0 0 44px;max-width:520px}
 
 /* =====================================================
    Header claro (Flock) + wordmark en tinta, legible
