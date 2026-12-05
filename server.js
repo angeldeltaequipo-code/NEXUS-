@@ -71,8 +71,9 @@ function crearApp(cfg, log = console) {
     : '';
   // El sitio público (nexuslpr.com, /sitio/…) muestra fotos de Linares alojadas en Wikimedia Commons.
   const FOTOS_SITIO = 'https://upload.wikimedia.org';
-  const cspPara = (extraImg) => [
-    "default-src 'self'", `img-src 'self' data: blob: ${origenesMapa} ${extraImg}`.trim(), "style-src 'self'", "script-src 'self'",
+  const cspPara = (extra) => [
+    "default-src 'self'", `img-src 'self' data: blob: ${origenesMapa} ${extra}`.trim(), "style-src 'self'", "script-src 'self'",
+    `media-src 'self' ${extra}`.trim(),
     "worker-src 'self' blob:", `connect-src 'self' ${origenesMapa}`.trim(), "frame-ancestors 'none'",
     "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');

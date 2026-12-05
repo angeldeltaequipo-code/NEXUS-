@@ -1,0 +1,28 @@
+/* NEXUS — HUD táctico de la transmisión del dron (demo) */
+.feedd{position:relative;background:#05080b;aspect-ratio:16/9;overflow:hidden}
+.feedd-video{width:100%;height:100%;object-fit:cover;display:block;filter:contrast(1.05) saturate(1.08) brightness(.98)}
+.feedd-grid{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(60,201,126,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(60,201,126,.06) 1px,transparent 1px);
+  background-size:46px 46px}
+.feedd-vineta{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 10px rgba(0,0,0,.55)}
+.feedd-cruz{position:absolute;top:50%;left:50%;width:58px;height:58px;transform:translate(-50%,-50%);pointer-events:none}
+.feedd-cruz:before,.feedd-cruz:after{content:"";position:absolute;background:rgba(60,201,126,.7)}
+.feedd-cruz:before{left:50%;top:0;bottom:0;width:1px;margin-left:-.5px}
+.feedd-cruz:after{top:50%;left:0;right:0;height:1px;margin-top:-.5px}
+.feedd-esq{position:absolute;width:26px;height:26px;border:2px solid rgba(60,201,126,.55);pointer-events:none}
+.feedd-esq.tl{top:12px;left:12px;border-right:0;border-bottom:0}
+.feedd-esq.tr{top:12px;right:12px;border-left:0;border-bottom:0}
+.feedd-esq.bl{bottom:12px;left:12px;border-right:0;border-top:0}
+.feedd-esq.br{bottom:12px;right:12px;border-left:0;border-top:0}
+.feedd-top,.feedd-bot{position:absolute;left:0;right:0;display:flex;justify-content:space-between;gap:12px;
+  padding:11px 16px;font:600 12px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.14em;color:#e7edf2;
+  text-shadow:0 1px 3px rgba(0,0,0,.85);pointer-events:none}
+.feedd-top{top:0;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent)}
+.feedd-bot{bottom:0;background:linear-gradient(0deg,rgba(0,0,0,.6),transparent);color:#9fe1cb}
+.feedd-rec{display:inline-flex;align-items:center;gap:7px;color:#f0464c}
+.feedd-dot{width:9px;height:9px;border-radius:50%;background:#f0464c;box-shadow:0 0 8px #f0464c;animation:feedd-parpadeo 1.1s steps(1,end) infinite}
+.feedd-live{color:#3cc97e}
+.feedd-id{color:#9fe1cb}
+.feedd-nota{padding:10px 16px;font:500 11px/1.5 Barlow,system-ui,sans-serif;color:#8ea2b5}
+@keyframes feedd-parpadeo{50%{opacity:.12}}
+@media (prefers-reduced-motion:reduce){.feedd-dot{animation:none}}

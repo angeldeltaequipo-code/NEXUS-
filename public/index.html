@@ -8,6 +8,7 @@
 <title>NEXUS-LPR · Centro de Comando</title>
 <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="/tailwind.css">
+<link rel="stylesheet" href="/feed-dron.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/marca/apple-touch-icon.png">
 </head>
@@ -294,6 +295,19 @@
     </section>
 
     <section id="tab-drones" class="panel hidden space-y-6">
+      <div id="feed-dron" class="hidden card overflow-hidden">
+        <div class="card-head"><h2>Transmisión del dron · DRN-LINARES-01</h2><span class="badge-termico">Demostración</span></div>
+        <div class="feedd">
+          <video id="feed-dron-video" class="feedd-video" autoplay muted loop playsinline preload="metadata" src="https://upload.wikimedia.org/wikipedia/commons/7/70/Drone_na_Cidade_De_Goi%C3%A1s_Velho.webm"></video>
+          <div class="feedd-grid" aria-hidden="true"></div>
+          <div class="feedd-vineta" aria-hidden="true"></div>
+          <span class="feedd-esq tl" aria-hidden="true"></span><span class="feedd-esq tr" aria-hidden="true"></span><span class="feedd-esq bl" aria-hidden="true"></span><span class="feedd-esq br" aria-hidden="true"></span>
+          <div class="feedd-cruz" aria-hidden="true"></div>
+          <div class="feedd-top"><span class="feedd-rec"><span class="feedd-dot"></span> REC</span><span class="feedd-id">CÁM 1 · VISIBLE</span><span class="feedd-live">● EN VIVO</span></div>
+          <div class="feedd-bot"><span>ALT 118 m</span><span>VEL 32 km/h</span><span>-35.8466, -71.5996</span><span>RUMBO 214°</span></div>
+        </div>
+        <p class="feedd-nota">Material de demostración · “Goiás Velho” © Nas Nuvens (CC BY-SA 3.0) vía Wikimedia Commons. En producción este panel muestra el stream en vivo del dron.</p>
+      </div>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div class="kpi"><p class="kpi-label">Drones en vuelo</p><p id="kd-vuelo" class="kpi-valor">—</p></div>
         <div class="kpi"><p class="kpi-label">Detecciones en 24 h</p><p id="kd-det" class="kpi-valor">—</p></div>

@@ -1139,6 +1139,7 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
       let oculta = false; try { oculta = sessionStorage.getItem('nexus-guia') === 'no'; } catch { /* sin almacenamiento */ }
       if (!oculta) $('guia-demo').classList.remove('hidden');
       if (c.demoTerreno) $('guia-terreno').href = `/terreno.html#k=${encodeURIComponent(c.demoTerreno)}`;
+      const feed = $('feed-dron'); if (feed) { feed.classList.remove('hidden'); const v = $('feed-dron-video'); if (v) v.play().catch(() => { /* autoplay bloqueado */ }); }
     }
     $('b-color').innerHTML = '<option value="">Cualquiera</option>' + c.colores.map((x) => `<option value="${x}">${NOMBRE_COLOR[x] || x}</option>`).join('');
     if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
