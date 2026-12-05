@@ -1056,7 +1056,7 @@ $('btn-verificar-integridad').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo', mapa: 'Mapa y rastreo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
+const TITULOS = { vivo: 'En vivo', agentes: 'Agentes de inteligencia', mapa: 'Mapa y rastreo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';

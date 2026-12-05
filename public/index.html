@@ -21,6 +21,7 @@
     </div>
     <nav id="tabs" class="flex lg:flex-col gap-0.5 px-2 lg:px-3 py-2 lg:py-0 overflow-x-auto lg:overflow-visible flex-1">
       <button data-tab="vivo" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>En vivo</span></button>
+      <button data-tab="agentes" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/><circle cx="12" cy="8" r="1.3"/></svg><span>Agentes</span><span id="badge-agentes" class="ml-auto min-w-[1.4rem] px-1.5 rounded-full bg-alerta text-white text-xs font-semibold text-center">4</span></button>
       <button data-tab="mando" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg><span>Mando</span><span id="badge-mando" class="hidden ml-auto min-w-[1.4rem] px-1.5 rounded-full bg-alerta text-white text-xs font-semibold text-center"></span></button>
       <button data-tab="mapa" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa y rastreo</span></button>
       <button data-tab="panorama" class="tab"><svg fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Panorama</span></button>
@@ -291,6 +292,60 @@
           <div class="card"><div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Comunas con más alertas</h2></div><ol id="l-comunas" class="divide-y divide-linea text-sm"></ol></div>
           <div class="card"><div class="card-head"><h2 class="font-vial text-lg font-semibold tracking-wide">Cámaras con más alertas</h2></div><ol id="l-camaras" class="divide-y divide-linea text-sm"></ol></div>
         </div>
+      </div>
+    </section>
+
+    <section id="tab-agentes" class="panel hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="font-vial text-lg font-semibold tracking-wide">Casos listos para accionar</h2>
+        <p class="text-sm text-muted mt-1">Los analistas del sistema revisan lecturas, cruces y alertas, y entregan casos ya sintetizados y priorizados. Cada caso enlaza a su evidencia. <span class="text-muted">(Datos de demostración.)</span></p>
+      </div>
+      <div class="grid xl:grid-cols-2 gap-6">
+
+        <article class="card p-5">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div><p class="font-vial text-lg font-semibold tracking-wide">Agente CÓNDOR</p><p class="text-xs text-muted">Análisis de patentes</p></div>
+            <span class="badge-alerta">Prioridad alta</span>
+          </div>
+          <p class="font-semibold text-sm mb-1">Posible clonación de patente en Ruta 5 Sur</p>
+          <p class="text-sm text-muted">La patente <span class="placa">RJKT·83</span> fue leída en dos puntos separados por 92 km con solo 8 min de diferencia — físicamente imposible. Alta probabilidad de patente clonada: el vehículo original está inscrito en Linares y el duplicado avanza al norte.</p>
+          <div class="flex items-center gap-2 mt-3 text-xs"><span class="badge-gris">Confianza 94%</span><span class="text-muted">Recomendación: emitir expediente y alertar a Carabineros.</span></div>
+          <div class="flex flex-wrap gap-2 mt-4"><button class="btn-primario">Ver expediente</button><button class="btn-secundario">Alertar a Carabineros</button><button class="btn-mini">Descartar</button></div>
+        </article>
+
+        <article class="card p-5">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div><p class="font-vial text-lg font-semibold tracking-wide">Agente LINCE</p><p class="text-xs text-muted">Búsqueda y rescate</p></div>
+            <span class="badge-alerta">Prioridad alta</span>
+          </div>
+          <p class="font-semibold text-sm mb-1">Fuente de calor humano sin movimiento</p>
+          <p class="text-sm text-muted">El dron térmico detecta calor humano en −35.84, −71.63, con el campo frío alrededor y sin movimiento por 12 min. Compatible con una persona en riesgo. La unidad más cercana está a 1,2 km.</p>
+          <div class="flex items-center gap-2 mt-3 text-xs"><span class="badge-gris">Confianza 88%</span><span class="text-muted">Recomendación: despachar unidad y avisar a SAMU.</span></div>
+          <div class="flex flex-wrap gap-2 mt-4"><button class="btn-primario">Despachar unidad</button><button class="btn-secundario">Ver en el mapa</button><button class="btn-mini">Descartar</button></div>
+        </article>
+
+        <article class="card p-5">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div><p class="font-vial text-lg font-semibold tracking-wide">Agente HALCÓN</p><p class="text-xs text-muted">Patrones de movimiento</p></div>
+            <span class="badge-precaucion">Prioridad media</span>
+          </div>
+          <p class="font-semibold text-sm mb-1">Convoy nocturno recurrente</p>
+          <p class="text-sm text-muted">Tres vehículos cruzan las mismas cuatro cámaras entre 02:00 y 03:00 durante tres noches seguidas, en formación. Patrón compatible con reconocimiento previo a un ilícito en el sector.</p>
+          <div class="flex items-center gap-2 mt-3 text-xs"><span class="badge-gris">Confianza 81%</span><span class="text-muted">Recomendación: vigilancia dirigida en el sector.</span></div>
+          <div class="flex flex-wrap gap-2 mt-4"><button class="btn-primario">Ver recorridos</button><button class="btn-secundario">Marcar en hotlist</button><button class="btn-mini">Descartar</button></div>
+        </article>
+
+        <article class="card p-5">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div><p class="font-vial text-lg font-semibold tracking-wide">Agente CENTINELA</p><p class="text-xs text-muted">Ciberdefensa</p></div>
+            <span class="badge-gris">Prioridad baja</span>
+          </div>
+          <p class="font-semibold text-sm mb-1">Intento de intrusión bloqueado</p>
+          <p class="text-sm text-muted">42 intentos de inyección desde una misma IP en 5 minutos, bloqueados automáticamente. Sin acceso logrado. Conviene revisar el registro de auditoría y confirmar que ninguna credencial quedó expuesta.</p>
+          <div class="flex items-center gap-2 mt-3 text-xs"><span class="badge-gris">Confianza 99%</span><span class="text-muted">Recomendación: revisar auditoría; sin acción urgente.</span></div>
+          <div class="flex flex-wrap gap-2 mt-4"><button class="btn-primario">Ver auditoría</button><button class="btn-secundario">Mantener bloqueo</button></div>
+        </article>
+
       </div>
     </section>
 

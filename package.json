@@ -1,6 +1,6 @@
 {
   "name": "nexus-lpr",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "description": "NEXUS-LPR: plataforma de reconocimiento de patentes chilenas para seguridad municipal y residencial",
   "main": "server.js",
   "scripts": {

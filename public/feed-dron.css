@@ -1,5 +1,5 @@
 /* NEXUS — HUD táctico de la transmisión del dron (demo) */
-.feedd{position:relative;background:#05080b;aspect-ratio:16/9;overflow:hidden}
+.feedd{position:relative;background:#05080b;height:clamp(240px,38vh,420px);overflow:hidden}
 .feedd-video{width:100%;height:100%;object-fit:cover;display:block;filter:contrast(1.05) saturate(1.08) brightness(.98)}
 .feedd-grid{position:absolute;inset:0;pointer-events:none;
   background-image:linear-gradient(rgba(60,201,126,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(60,201,126,.06) 1px,transparent 1px);
