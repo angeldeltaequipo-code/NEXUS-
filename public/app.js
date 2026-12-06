@@ -293,7 +293,7 @@ $('form-busqueda').addEventListener('submit', async (ev) => {
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-rastrear-inv]');
   if (!b) return;
-  cambiarTab('mapa');
+  cambiarTab('vivo');
   $('ruta-patente').value = b.dataset.rastrearInv;
   window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(b.dataset.rastrearInv));
 });
@@ -510,7 +510,7 @@ $('form-unidad').addEventListener('submit', async (ev) => {
   } catch (e) { toast(e.message, 'error'); }
 });
 $('ni-elegir').addEventListener('click', async () => {
-  cambiarTab('mapa');
+  cambiarTab('vivo');
   toast('Haga clic en el mapa donde ocurre el incidente');
   const p = await window.NexusMapa.elegirPunto();
   $('ni-lat').value = p.lat.toFixed(6); $('ni-lng').value = p.lng.toFixed(6);
@@ -556,7 +556,7 @@ document.addEventListener('click', async (ev) => {
   }
   const ras = ev.target.closest('[data-rastrear-inc]');
   if (ras) {
-    cambiarTab('mapa');
+    cambiarTab('vivo');
     $('ruta-patente').value = ras.dataset.rastrearInc;
     window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(ras.dataset.rastrearInc));
     return;
@@ -600,7 +600,7 @@ document.addEventListener('click', (ev) => {
   if (t) { cambiarTab(t.dataset.guiaTab); return; }
   const r = ev.target.closest('[data-guia-rastrear]');
   if (r) {
-    cambiarTab('mapa');
+    cambiarTab('vivo');
     $('ruta-patente').value = r.dataset.guiaRastrear;
     window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(r.dataset.guiaRastrear));
   }
@@ -738,7 +738,7 @@ document.addEventListener('click', async (ev) => {
   const volar = ev.target.closest('[data-volar]');
   if (volar) {
     const [lng, lat] = volar.dataset.volar.split(',').map(Number);
-    cambiarTab('mapa');
+    cambiarTab('vivo');
     window.NexusMapa.iniciar().then(() => window.NexusMapa.volar(lng, lat));
     return;
   }
@@ -1061,14 +1061,14 @@ $('btn-verificar-integridad').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo', agentes: 'Agentes de inteligencia', mapa: 'Mapa y rastreo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
+const TITULOS = { vivo: 'En vivo · Mapa y rastreo', agentes: 'Agentes de inteligencia', mapa: 'En vivo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';
   // Un solo mapa, que se muestra en "En vivo" o en "Mapa y rastreo"
-  const hueco = tab === 'vivo' ? $('hueco-vivo') : tab === 'mapa' ? $('hueco-mapa') : null;
+  const hueco = tab === 'vivo' ? $('hueco-vivo') : null;
   if (hueco && $('mapa-div').parentElement !== hueco) hueco.appendChild($('mapa-div'));
-  $('barra-motivo').classList.toggle('hidden', !['mapa', 'historial', 'investigacion', 'drones'].includes(tab));
+  $('barra-motivo').classList.toggle('hidden', !['vivo', 'historial', 'investigacion', 'drones'].includes(tab));
   if (tab === 'investigacion') cargarInvestigacion().catch((e) => toast(e.message, 'error'));
   document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('tab-activa', b.dataset.tab === tab));
@@ -1090,7 +1090,7 @@ $('form-buscar-global').addEventListener('submit', (ev) => {
   ev.preventDefault();
   const p = $('buscar-global').value.trim();
   if (!p) return;
-  cambiarTab('mapa');
+  cambiarTab('vivo');
   $('ruta-patente').value = p;
   window.NexusMapa.iniciar().then(() => window.NexusMapa.rastrear(p));
 });
@@ -1151,7 +1151,7 @@ window.NexusUI = { tab: cambiarTab };
       if (c.demoTerreno) $('guia-terreno').href = `/terreno.html#k=${encodeURIComponent(c.demoTerreno)}`;
       const feed = $('feed-dron'); if (feed) { feed.classList.remove('hidden'); const v = $('feed-dron-video'); if (v) v.play().catch(() => { /* autoplay bloqueado */ }); }
       // Primera impresión del demo: abrir directo en la consola táctica (Mapa + Vista táctica activa).
-      cambiarTab('mapa');
+      cambiarTab('vivo');
       if (window.NexusMapa && window.NexusMapa.iniciar) {
         window.NexusMapa.iniciar().then(() => {
           setTimeout(() => { const bt = $('mapa-tactico'); if (bt && !bt.classList.contains('btn-activo')) bt.click(); }, 500);

@@ -134,7 +134,7 @@
   // ---------------------------------------------------------------- vistas
   function irA(tab) { if (window.NexusUI && window.NexusUI.tab) window.NexusUI.tab(tab); }
   function verTactica() {
-    irA('mapa');
+    irA('vivo');
     var intenta = function (n) {
       var bt = $('mapa-tactico');
       if (bt && !bt.classList.contains('btn-activo')) { bt.click(); return; }
@@ -196,6 +196,40 @@
     }
   }
 
+  // Despacho a un incidente que YA existe (p. ej. protocolo enjambre de un dron)
+  async function despacharAInc(incId, tipo, boton) {
+    if (boton) boton.disabled = true;
+    try {
+      if (tipo === 'aereo') {
+        await api('/api/incidentes/' + incId, { method: 'PATCH', body: { nota: 'Apoyo aéreo vectorizado al punto; el vuelo lo ejecuta el piloto (DGAC).' } }).catch(function () {});
+        ella('Apoyo aéreo <span class="pz">vectorizado</span> a la última posición. Los pilotos convergen; queda en bitácora.', { dice: 'Apoyo aéreo vectorizado a la última posición.' });
+        return;
+      }
+      var det = await api('/api/incidentes/' + incId);
+      var sug = det.sugeridas || [];
+      var u = sug.find(function (x) { return x.tipo === tipo; }) || sug[0];
+      if (!u) { ella('No hay unidades disponibles cerca. Dejo el incidente #' + incId + ' abierto.', { dice: 'No hay unidades disponibles cerca.' }); return; }
+      await api('/api/incidentes/' + incId + '/asignar', { method: 'POST', body: { unidad: u.id } });
+      ella('<span class="pz">' + esc(u.nombre) + '</span> despachada al incidente #' + incId + '. Llegada ~' + u.etaMin + ' min.',
+        { dice: u.nombre + ' despachada. Llegada ' + u.etaMin + ' minutos.', cta: [{ texto: 'Ver en táctica', accion: verTactica }] });
+      verTactica();
+    } catch (e) { ella('No pude despachar: ' + esc(e.message), { hablar: true }); if (boton) boton.disabled = false; }
+  }
+
+  // Protocolo enjambre: un dron perdió el enlace en vuelo (posible ataque)
+  var enjambreVistos = {};
+  function presentarEnjambre(inc) {
+    minimizar(false);
+    var html = '<b>⚠ Protocolo enjambre.</b> ' + esc(inc.titulo) + '. Converger sensores y unidades a la última posición para recuperar el dron e interceptar al atacante. <b>¿Desplazo la respuesta?</b>';
+    var cta = [
+      { texto: 'Enviar patrulla', crit: true, accion: function (b) { despacharAInc(inc.id, 'patrulla', b); } },
+      { texto: 'Apoyo aéreo', accion: function (b) { despacharAInc(inc.id, 'aereo', b); } },
+      { texto: 'Ver en táctica', accion: verTactica },
+    ];
+    add('ella', html, cta);
+    if (sonidoOn() && voz()) voz().decir('Atención. ' + inc.titulo + '. Protocolo enjambre: converjo unidades y apoyo aéreo a la última posición conocida para recuperar el dron e interceptar al atacante. La decisión es suya.', true);
+  }
+
   // ---------------------------------------------------------------- alertas
   function alertar(ev, motivo) {
     if (!ev) return;
@@ -248,7 +282,20 @@
         .slice(-3)
         .forEach(function (e) { alertar(e, motivoDe(e)); });
     } catch (e) { /* reintenta en el próximo ciclo */ }
+    // Protocolo enjambre: drones caídos / bajo ataque (incidentes tipo dron_caido)
+    try {
+      var incs = await api('/api/incidentes');
+      var caidos = (incs || []).filter(function (i) { return i.tipo === 'dron_caido'; });
+      if (primerEnjambre) {
+        primerEnjambre = false;
+        caidos.forEach(function (i) { enjambreVistos[i.id] = true; });
+        return;
+      }
+      caidos.filter(function (i) { return !enjambreVistos[i.id]; })
+        .forEach(function (i) { enjambreVistos[i.id] = true; presentarEnjambre(i); });
+    } catch (e) { /* reintenta */ }
   }
+  var primerEnjambre = true;
 
   // ------------------------------------------------- inteligencia (doctrina)
   // Marcos reales aplicados como APOYO A LA DECISIÓN (la decisión es del humano):
@@ -331,6 +378,13 @@
       return;
     }
 
+    // Protocolo enjambre (dron atacado / caído)
+    if (/(atac|derrib|da[ñn]|roban|roben|pierd|interfier).*dron|dron.*(atac|ca[ií]d|perdid|robad)|enjambre|rescate de abeja/.test(low)) {
+      ella('Si un dron pierde el enlace en vuelo —ataque, interferencia o falla— lo detecto por la caída de telemetría y abro un incidente urgente en su <b>última posición conocida</b>. Entonces aplico el <span class="pz">protocolo enjambre</span>: converger los sensores y unidades disponibles —otros drones (volados por sus pilotos), cámaras cercanas y patrullas— a ese punto para recuperar el dron e interceptar a quien lo atacó. NEXUS no pilota: el vuelo de apoyo lo ejecutan los pilotos (DGAC).',
+        { dice: 'Si atacan un dron, lo detecto por la pérdida de enlace, abro un incidente en su última posición y aplico el protocolo enjambre: converjo drones, cámaras y unidades a recuperarlo e interceptar al atacante. El vuelo lo ejecutan los pilotos.' });
+      return;
+    }
+
     // Transmitir por el comando de voz a terreno
     if (/transmit|dile a|avisa|comunica|p[aá]sale|anuncia|a todas las unidades|por radio|al equipo/.test(low)) {
       var m2 = t.match(/(?:transmite|dile a|avisa|comunica|p[aá]sale|anuncia)[^:]*:\s*(.+)/i);
@@ -360,7 +414,7 @@
     }
     if (/rastrea|sigue|ubica|d[oó]nde|localiza|busca/.test(low) && patente) {
       ella('Rastreando <span class="pz">' + esc(patente) + '</span> en las cámaras.', { dice: 'Rastreando patente ' + deletrear(patente) });
-      irA('mapa');
+      irA('vivo');
       if ($('ruta-patente')) $('ruta-patente').value = patente;
       if (window.NexusMapa && window.NexusMapa.iniciar) window.NexusMapa.iniciar().then(function () { window.NexusMapa.rastrear(patente); }).catch(function () {});
       return;
