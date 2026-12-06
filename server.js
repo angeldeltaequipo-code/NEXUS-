@@ -164,7 +164,7 @@ function crearApp(cfg, log = console) {
       online = db.prepare('SELECT COUNT(*) n FROM camaras WHERE activa = 1 AND ultimo_contacto IS NOT NULL AND ultimo_contacto >= ?').get(limite).n;
     } catch { /* la BD puede estar iniciando */ }
     res.set('Cache-Control', 'public, max-age=30');
-    res.json({ servicio: 'NEXUS LPR', operativo: true, version, ts: new Date().toISOString(), camaras: { activas, online } });
+    res.json({ servicio: 'NEXUS Security', operativo: true, version, ts: new Date().toISOString(), camaras: { activas, online } });
   });
 
   app.post('/api/login', limiteLoginIp, auth.limiteLogin, (req, res) => {
