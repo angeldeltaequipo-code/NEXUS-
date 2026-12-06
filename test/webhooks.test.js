@@ -80,7 +80,7 @@ test('estado público: operativo, sin datos sensibles, sin sesión', async () =>
   const r = await req('GET', '/estado.json');
   assert.equal(r.status, 200);
   assert.equal(r.json.operativo, true);
-  assert.equal(r.json.servicio, 'NEXUS LPR');
+  assert.equal(r.json.servicio, 'NEXUS Security');
   assert.ok(typeof r.json.camaras.activas === 'number');
   // no debe filtrar ningún dato sensible (patentes, eventos)
   assert.ok(!/patente|eventos|lectura/i.test(JSON.stringify(r.json)));
