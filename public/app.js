@@ -1140,6 +1140,13 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
       if (!oculta) $('guia-demo').classList.remove('hidden');
       if (c.demoTerreno) $('guia-terreno').href = `/terreno.html#k=${encodeURIComponent(c.demoTerreno)}`;
       const feed = $('feed-dron'); if (feed) { feed.classList.remove('hidden'); const v = $('feed-dron-video'); if (v) v.play().catch(() => { /* autoplay bloqueado */ }); }
+      // Primera impresión del demo: abrir directo en la consola táctica (Mapa + Vista táctica activa).
+      cambiarTab('mapa');
+      if (window.NexusMapa && window.NexusMapa.iniciar) {
+        window.NexusMapa.iniciar().then(() => {
+          setTimeout(() => { const bt = $('mapa-tactico'); if (bt && !bt.classList.contains('btn-activo')) bt.click(); }, 500);
+        }).catch(() => { /* mapa no disponible */ });
+      }
     }
     $('b-color').innerHTML = '<option value="">Cualquiera</option>' + c.colores.map((x) => `<option value="${x}">${NOMBRE_COLOR[x] || x}</option>`).join('');
     if (yo.comuna) { $('c-comuna').value = yo.comuna; $('c-comuna').disabled = true; }
