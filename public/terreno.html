@@ -67,6 +67,17 @@
       </div>
     </section>
 
+    <section id="ter-chat-wrap" class="hidden px-5 pb-5">
+      <div class="card flex flex-col overflow-hidden ter-chat-card">
+        <div class="card-head"><h3 class="text-sm font-semibold">Chat de equipo</h3><span class="text-xs text-muted">Canal general</span></div>
+        <div id="ter-chat" class="ter-chat flex-1 overflow-y-auto px-4 py-3"></div>
+        <form id="ter-chat-form" class="border-t border-linea p-3 flex gap-2">
+          <input id="ter-chat-in" maxlength="1000" autocomplete="off" placeholder="Mensaje al equipo…" class="input flex-1">
+          <button class="btn-primario px-4">Enviar</button>
+        </form>
+      </div>
+    </section>
+
     <footer class="px-5 py-4 text-xs text-muted flex justify-between border-t border-linea">
       <span id="nota-posicion">Su posición se envía al centro de mando mientras esta pantalla está abierta.</span>
       <button id="btn-desvincular" class="underline shrink-0 ml-3">Desvincular</button>

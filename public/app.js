@@ -1061,7 +1061,7 @@ $('btn-verificar-integridad').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------- general
-const TITULOS = { vivo: 'En vivo · Mapa y rastreo', agentes: 'Agentes de inteligencia', mapa: 'En vivo', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
+const TITULOS = { vivo: 'En vivo · Mapa y rastreo', agentes: 'Agentes de inteligencia', mapa: 'En vivo', chat: 'Chat de equipos', mando: 'Centro de mando', panorama: 'Panorama nacional', drones: 'Drones', investigacion: 'Investigación', historial: 'Historial', camaras: 'Cámaras', usuarios: 'Usuarios', red: 'Red nacional', auditoria: 'Auditoría', defensa: 'Defensa del sistema' };
 function cambiarTab(tab) {
   tabActual = tab;
   $('titulo-vista').textContent = TITULOS[tab] || '';
@@ -1082,6 +1082,7 @@ function cambiarTab(tab) {
   if (tab === 'historial') cargarCamaras().catch(() => {});
   if (tab === 'red') cargarRed().catch((e) => toast(e.message, 'error'));
   if (hueco) window.NexusMapa.iniciar().then(() => window.NexusMapa.refrescar()).catch((e) => toast(e.message, 'error'));
+  if (window.Atenea && window.Atenea.enTab) window.Atenea.enTab(tab);
 }
 $('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tab]'); if (b) cambiarTab(b.dataset.tab); });
 

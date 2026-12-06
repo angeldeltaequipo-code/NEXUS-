@@ -13,6 +13,7 @@
 
   const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toast._t); toast._t = setTimeout(() => e.classList.add('hidden'), 3000); };
   const hora = (iso) => new Date(iso).toLocaleTimeString('es-CL', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   async function api(ruta, opciones = {}) {
     const r = await fetch(ruta, { method: opciones.method || 'GET', headers: { 'Content-Type': 'application/json', 'X-API-Key': clave },
@@ -151,6 +152,36 @@
     cont.insertBefore(div, cont.firstChild);
     while (cont.children.length > 4) cont.removeChild(cont.lastChild);
   }
+  // --------------------------------------------- chat de equipo
+  let ultimoChatId = 0;
+  function pintarChat(m) {
+    const cont = $('ter-chat'); if (!cont) return;
+    const mio = m.autorTipo === 'unidad';
+    const b = document.createElement('div');
+    b.className = 'b ' + (mio ? 'mio' : 'otro');
+    b.innerHTML = `<div class="m">${esc(m.autor)} · ${hora(m.ts)}</div>${esc(m.texto)}`;
+    cont.appendChild(b);
+  }
+  async function refrescarChat() {
+    if (!clave) return;
+    let msgs;
+    try { msgs = await api('/api/terreno/chat?canal=general&desde=' + ultimoChatId); } catch { return; }
+    if (msgs && msgs.length) {
+      const c = $('ter-chat');
+      const cerca = c ? (c.scrollTop + c.clientHeight > c.scrollHeight - 60) : true;
+      msgs.forEach((m) => { pintarChat(m); ultimoChatId = Math.max(ultimoChatId, m.id); });
+      if (c && cerca) c.scrollTop = c.scrollHeight;
+    }
+  }
+  async function enviarChat(ev) {
+    ev.preventDefault();
+    const inp = $('ter-chat-in'); const texto = (inp.value || '').trim();
+    if (!texto) return;
+    inp.value = '';
+    try { await api('/api/terreno/chat', { method: 'POST', body: { canal: 'general', texto } }); await refrescarChat(); }
+    catch (e) { inp.value = texto; toast(e.message); }
+  }
+
   async function refrescarOrdenes() {
     if (!clave) return;
     let filas;
@@ -201,8 +232,15 @@
     if (datos) pintar(datos);
     iniciarGps();
     refrescarOrdenes();
+    // chat de equipo
+    const chatWrap = $('ter-chat-wrap');
+    if (chatWrap) chatWrap.classList.remove('hidden');
+    const chatForm = $('ter-chat-form');
+    if (chatForm && !chatForm.dataset.listo) { chatForm.dataset.listo = '1'; chatForm.addEventListener('submit', enviarChat); }
+    refrescarChat();
     setInterval(() => { if (!document.hidden) refrescar(); }, 4000);
     setInterval(() => { if (!document.hidden) refrescarOrdenes(); }, 5000);
+    setInterval(() => { if (!document.hidden) refrescarChat(); }, 4000);
     setInterval(() => enviarPosicion(), 10000);
   }
   if (clave) { refrescar().then(() => { if (clave) arrancar(); }); } else { $('vincular').classList.remove('hidden'); }
