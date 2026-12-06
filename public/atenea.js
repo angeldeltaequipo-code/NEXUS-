@@ -210,11 +210,70 @@
       { texto: 'Enviar patrulla', crit: critica, accion: function (b) { despachar('patrulla', ev, b); } },
       { texto: 'Enviar guardia', accion: function (b) { despachar('guardia', ev, b); } },
       { texto: 'Apoyo aéreo', accion: function (b) { despachar('aereo', ev, b); } },
+      { texto: 'Apreciación', accion: function () { apreciacion(ev); } },
       { texto: 'Ver en táctica', accion: verTactica },
     ];
     add('ella', html, cta);
     ultimaAlerta = ev;
     if (sonidoOn() && voz()) voz().locutar(ev, motivo);   // reporte hablado completo
+  }
+
+  // ------------------------------------------------- inteligencia (doctrina)
+  // Marcos reales aplicados como APOYO A LA DECISIÓN (la decisión es del humano):
+  //  RU: control reflexivo, maskirovka, correlación de fuerzas (sootnosheniye sil),
+  //      complejo reconocimiento-ataque, operación profunda (no perseguir: cercar).
+  //  KR: Kill Chain (detectar→decidir→actuar a tiempo), mando en red, resiliencia.
+  //  CN: guerra de sistemas (体系作战), defensa activa, fusión multidominio.
+  var DOCTRINA = {
+    ru: 'control reflexivo · maskirovka · correlación de fuerzas · reconocimiento-ataque',
+    kr: 'Kill Chain · mando en red · resiliencia ante negación',
+    cn: 'guerra de sistemas (体系作战) · defensa activa · fusión multidominio',
+  };
+
+  async function apreciacion(ev) {
+    add('ella', 'Procesando apreciación de inteligencia…');
+    try {
+      var m = await api('/api/mando/resumen').catch(function () { return {}; });
+      var disp = m.unidadesDisponibles || 0;
+      var inc = null, pred = [], sug = [];
+      if (ev && ev.patente) { inc = await incidenteDe(ev).catch(function () { return null; }); }
+      if (inc && inc.id) {
+        var det = await api('/api/incidentes/' + inc.id).catch(function () { return {}; });
+        pred = det.prediccion || []; sug = det.sugeridas || [];
+      }
+      var objetivo = ev && ev.patente ? ev.patente : null;
+      var corr = disp >= 2 ? 'favorable' : disp === 1 ? 'ajustada' : 'desfavorable (sin unidades libres)';
+      var cortes = pred.slice(0, 2).map(function (x) { return x.lugar + (x.comuna ? ' (' + x.comuna + ')' : ''); });
+      var ventana = pred.length ? Math.min.apply(null, pred.map(function (x) { return x.minutos || 99; })) : null;
+      var cercana = sug[0];
+      var nodo = cortes[0] || (pred[0] && pred[0].lugar) || 'la ruta de escape principal';
+
+      var L = [];
+      L.push('<b>Apreciación de inteligencia' + (objetivo ? ' — ' + esc(objetivo) : '') + '</b>');
+      L.push('<span class="pz">Correlación de fuerzas (RU):</span> ' + disp + ' unidad(es) disponible(s) ' + (objetivo ? 'vs. 1 objetivo' : 'en la zona') + ' → ' + corr + '.');
+      if (cortes.length) L.push('<span class="pz">Maniobra (RU, reconocimiento-ataque):</span> no perseguir. Cerrar salidas en ' + esc(cortes.join(' y ')) + ' y converger sobre el objetivo.');
+      else L.push('<span class="pz">Maniobra (RU):</span> no perseguir. Cercar y converger; fijar cortes en las salidas probables.');
+      if (ventana != null) L.push('<span class="pz">Ventana de decisión (KR, Kill Chain):</span> ~' + ventana + ' min antes de que salga de la zona. Detectar → decidir → actuar dentro de esa ventana.');
+      L.push('<span class="pz">Nodo crítico (CN, guerra de sistemas):</span> concentrar sobre ' + esc(nodo) + '; no dispersar fuerzas.');
+      L.push('<span class="pz">Control reflexivo (RU):</span> dejar visible una salida “fácil” que canalice al objetivo hacia el corte preparado.');
+      L.push('<b>Recomendación:</b> ' + (cercana ? 'desplegar ' + esc(cercana.nombre) + ' (~' + cercana.etaMin + ' min)' : 'posicionar la unidad más cercana') + ' + apoyo aéreo sobre el nodo. <b>La decisión es suya.</b>');
+
+      var dice = objetivo
+        ? 'Apreciación. Correlación ' + corr + '. Doctrina: no perseguir, cerrar salidas y converger. '
+          + (ventana != null ? 'Ventana de decisión cercana a ' + ventana + ' minutos. ' : '')
+          + (cercana ? 'Recomiendo desplegar ' + cercana.nombre + ' con apoyo aéreo. La decisión es suya.' : 'La decisión es suya.')
+        : 'Apreciación. Fuerzas ' + corr + '. Postura recomendada: concentrar sobre el nodo crítico y mantener la red. La decisión es suya.';
+
+      var cta = objetivo ? [
+        { texto: 'Enviar patrulla', crit: true, accion: function (b) { despachar('patrulla', ev, b); } },
+        { texto: 'Apoyo aéreo', accion: function (b) { despachar('aereo', ev, b); } },
+        { texto: 'Ver en táctica', accion: verTactica },
+      ] : [{ texto: 'Ver en táctica', accion: verTactica }];
+
+      ella(L.join('<br>'), { dice: dice, cta: cta, critica: true });
+    } catch (e) {
+      ella('No pude completar la apreciación: ' + esc(e.message), { hablar: true });
+    }
   }
 
   // ---------------------------------------------------------------- órdenes
@@ -224,6 +283,21 @@
     var low = t.toLowerCase();
     var mp = t.toUpperCase().match(/\b([A-Z]{4}\s?-?\s?\d{2}|[A-Z]{2}\s?-?\s?[A-Z]{2}\s?-?\s?\d{2}|[A-Z]{2}\s?-?\s?\d{4})\b/);
     var patente = mp ? mp[1].replace(/[\s-]/g, '') : null;
+
+    // Inteligencia: explicación de doctrina o apreciación sobre datos en vivo
+    if (/apreci|eval[uú]a|an[aá]lisis|situaci|recomienda|qu[eé] hago|intercept|persig|doctrina|inteligencia/.test(low)) {
+      if (/doctrina|qu[eé] inteligencia|c[oó]mo piensas|qu[eé] marcos/.test(low)) {
+        ella('Aplico, como apoyo a la decisión, marcos de inteligencia militar:<br>'
+          + '<span class="pz">Rusa (RU):</span> ' + DOCTRINA.ru + '.<br>'
+          + '<span class="pz">Coreana (KR):</span> ' + DOCTRINA.kr + '.<br>'
+          + '<span class="pz">China (CN):</span> ' + DOCTRINA.cn + '.<br>'
+          + 'Son marcos de análisis para recomendarle la mejor maniobra; la decisión y la acción las autoriza usted.',
+          { dice: 'Aplico marcos de inteligencia rusa, coreana y china como apoyo a la decisión. La decisión es suya.' });
+        return;
+      }
+      await apreciacion(patente ? { patente: patente, nivel: 'CRITICA' } : ultimaAlerta);
+      return;
+    }
 
     if (/despach|env[ií]|manda|desplieg|movili/.test(low)) {
       var tipo = /patrull/.test(low) ? 'patrulla'
@@ -244,7 +318,7 @@
       if (window.NexusMapa && window.NexusMapa.iniciar) window.NexusMapa.iniciar().then(function () { window.NexusMapa.rastrear(patente); }).catch(function () {});
       return;
     }
-    if (/cu[aá]nt|resumen|situaci|^estado|reporte|del d[ií]a|hoy/.test(low)) {
+    if (/cu[aá]nt|resumen|^estado|reporte|del d[ií]a|hoy/.test(low)) {
       try {
         var r = await api('/api/resumen');
         var m = await api('/api/mando/resumen').catch(function () { return null; });
@@ -263,7 +337,7 @@
     if (/en vivo|lecturas|panorama/.test(low)) { ella('Abriendo En vivo.', {}); irA(/panorama/.test(low) ? 'panorama' : 'vivo'); return; }
     if (/agente/.test(low)) { ella('Abriendo el laboratorio de agentes.', {}); irA('agentes'); return; }
 
-    ella('Puedo desplegar unidades ("despacha una patrulla"), rastrear una patente, darte el resumen del día o abrirte la táctica, el mando, los drones o las cámaras. ¿Qué necesitas?', { hablar: false });
+    ella('Puedo darte una <span class="pz">apreciación de inteligencia</span> ("evalúa la situación"), desplegar unidades ("despacha una patrulla"), rastrear una patente, darte el resumen del día o abrirte la táctica, el mando, los drones o las cámaras. ¿Qué necesitas?', { hablar: false });
   }
 
   function enviar() {
@@ -295,7 +369,7 @@
     var min = false; try { min = localStorage.getItem('atenea_min') === '1'; } catch (e) {}
     minimizar(min);
     // Saludo
-    add('ella', 'A sus órdenes. Soy <span class="pz">ATENEA</span>, su encargada de seguridad. Dígame qué necesita: desplegar una unidad, rastrear una patente o el resumen del día.');
+    add('ella', 'A sus órdenes. Soy <span class="pz">ATENEA</span>, su encargada de seguridad. Trabajo con doctrina de inteligencia <span class="pz">rusa, coreana y china</span> como apoyo a la decisión. Pídame una apreciación, desplegar una unidad, rastrear una patente o el resumen del día.');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
