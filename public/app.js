@@ -162,7 +162,8 @@ async function refrescarVivo() {
       $('banner-texto').textContent = `${ultima.nivel === 'CRITICA' ? 'Alerta crítica' : 'Precaución'}: ${ultima.patente}, ${motivoAlerta(ultima)}, en ${ultima.pasaje || ultima.camara}`;
       $('banner').classList.remove('hidden');
       beep();
-      if (sonidoActivo && window.NexusVoz) window.NexusVoz.locutar(ultima, motivoAlerta(ultima));
+      if (window.Atenea) window.Atenea.alertar(ultima, motivoAlerta(ultima));
+      else if (sonidoActivo && window.NexusVoz) window.NexusVoz.locutar(ultima, motivoAlerta(ultima));
     }
     // Datos para la locutora de voz (ronda del demo)
     window.__nexusVozData = { alertas, demo: esDemo, sonido: sonidoActivo };
@@ -1125,6 +1126,8 @@ $('btn-password').addEventListener('click', () => {
 });
 
 setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-CL', { timeZone: TZ, hour12: false }); }, 1000);
+
+window.NexusUI = { tab: cambiarTab };
 
 (async function iniciar() {
   try { yo = await api('/api/yo'); } catch { return; }

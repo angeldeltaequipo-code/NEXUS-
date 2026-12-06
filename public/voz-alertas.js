@@ -119,5 +119,12 @@
     hablar(construir(e, e.motivo || e.estado), e.nivel === 'CRITICA');
   }, 17000);
 
-  window.NexusVoz = { locutar: locutar, silenciar: silenciar };
+  // Decir una frase libre (ATENEA conversando / confirmando una orden).
+  function decir(texto, critica) {
+    if (!texto) return;
+    if (synth.speaking && synth.pending) synth.cancel();
+    hablar(String(texto), !!critica);
+  }
+
+  window.NexusVoz = { locutar: locutar, silenciar: silenciar, decir: decir };
 })();
