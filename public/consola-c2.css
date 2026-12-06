@@ -41,3 +41,17 @@
   .c2-r{gap:10px}
   .c2-clasif{gap:10px;font-size:10px}
 }
+
+/* ===== Capa táctica sobre el mapa (marcadores HTML) ===== */
+.tac-lock{display:flex;align-items:center;gap:6px}
+.tac-lock-dot{width:12px;height:12px;border-radius:50%;background:var(--c2-red);box-shadow:0 0 0 4px rgba(245,68,79,.22);animation:c2pulse 1.6s ease-in-out infinite;flex:none}
+.tac-lock-lbl{font-family:var(--c2-mono);font-size:10px;line-height:1.25;color:var(--c2-amber);background:rgba(5,8,12,.78);padding:2px 5px;border-radius:3px;white-space:nowrap}
+.tac-dron{display:flex;align-items:center;gap:5px}
+.tac-dron-d{width:12px;height:12px;background:#0a1a1d;border:1.5px solid var(--c2-cyan);transform:rotate(45deg);flex:none}
+.tac-lbl{font-family:var(--c2-mono);font-size:10px;color:var(--c2-cyan);background:rgba(5,8,12,.7);padding:1px 4px;border-radius:3px;white-space:nowrap}
+.tac-unit{display:flex;align-items:center;gap:5px}
+.tac-unit-sq{width:11px;height:11px;border-radius:3px;flex:none}
+.tac-u-ruta .tac-unit-sq{background:var(--c2-amber)} .tac-u-ruta .tac-lbl{color:var(--c2-amber)}
+.tac-u-sitio .tac-unit-sq{background:var(--c2-violet)} .tac-u-sitio .tac-lbl{color:var(--c2-violet)}
+.tac-ping-t{font-family:var(--c2-mono);font-size:9px;color:#c79a4a;background:rgba(5,8,12,.7);padding:0 3px;border-radius:2px;transform:translate(14px,10px);white-space:nowrap}
+.btn-mini.btn-activo{background:var(--c2-cyan);color:#042220;border-color:transparent}
