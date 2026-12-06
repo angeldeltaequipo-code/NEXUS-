@@ -224,6 +224,40 @@
         <div class="kpi"><p class="kpi-label">Resueltos en 24 h</p><p id="km-resueltos" class="kpi-valor">—</p></div>
       </div>
 
+      <div id="comando-voz" class="card p-5 space-y-4">
+        <div class="card-head px-0 pt-0">
+          <h2 class="font-vial text-lg font-semibold tracking-wide">Comando de voz</h2>
+          <span class="c2-seg">Red de terreno</span>
+        </div>
+        <p class="text-sm text-muted max-w-3xl">Hable por el micrófono y su orden llega a todas las unidades en terreno: el <b class="text-tinta">audífono inteligente</b> de cada equipo (su celular con auricular Bluetooth) la reproduce al instante. También puede escribirla. Cada transmisión queda en bitácora y marca quién acusó recibo.</p>
+        <div class="grid md:grid-cols-[auto_1fr] gap-4 items-start">
+          <div class="flex flex-col items-center gap-2">
+            <button type="button" id="cv-ptt" class="cv-ptt" aria-label="Mantener para hablar">
+              <svg width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+            <span class="text-[11px] text-muted" id="cv-ptt-lbl">Mantener para hablar</span>
+          </div>
+          <div class="space-y-3">
+            <div class="flex gap-3 flex-wrap">
+              <label class="flex-1 min-w-[12rem]"><span class="kpi-label">Destino</span>
+                <select id="cv-destino" class="input"><option value="todos">Todas las unidades</option><option value="tipo:patrulla">Solo patrullas</option><option value="tipo:guardia">Solo guardias</option><option value="tipo:brigada">Solo brigadas</option><option value="tipo:bomberos">Solo bomberos</option><option value="tipo:rescate">Solo rescate</option></select></label>
+              <label class="w-auto"><span class="kpi-label">Prioridad</span>
+                <select id="cv-prioridad" class="input"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></label>
+            </div>
+            <textarea id="cv-texto" rows="2" class="input" placeholder="Orden para terreno (ej. “Todas las unidades, converjan a Av. Ibáñez, objetivo PXTV·61”)"></textarea>
+            <div class="flex items-center gap-3">
+              <button type="button" id="cv-transmitir" class="btn-primario">Transmitir a terreno</button>
+              <span id="cv-estado" class="text-xs text-muted"></span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <span class="kpi-label">Transmisiones recientes</span>
+          <ul id="cv-log" class="mt-2 divide-y divide-linea border border-linea rounded-lg"></ul>
+          <p id="cv-log-vacio" class="text-xs text-muted mt-2">Aún no hay transmisiones.</p>
+        </div>
+      </div>
+
       <div class="grid lg:grid-cols-[2fr_1fr] gap-6">
         <div class="card">
           <div class="card-head">
@@ -713,6 +747,7 @@
   <script src="/mapa-tactico.js" defer></script>
   <script src="/drones-enlace.js" defer></script>
   <script src="/voz-alertas.js" defer></script>
+  <script src="/comando-voz.js" defer></script>
   <script src="/atenea.js" defer></script>
 </body>
 </html>

@@ -118,6 +118,57 @@
     try { pintar(await api('/api/terreno/mision')); } catch (e) { if (clave) toast(e.message); }
   }
 
+  // --------------------------------------------- comando de voz (el audífono)
+  const ordenesVistas = {};
+  let primerSondeoOrdenes = true;
+  function decir(texto, urgente) {
+    try {
+      if (!('speechSynthesis' in window)) return;
+      const u = new SpeechSynthesisUtterance(texto);
+      u.lang = 'es-CL'; u.rate = urgente ? 1.05 : 0.98; u.pitch = 0.95;
+      const vs = window.speechSynthesis.getVoices() || [];
+      const es = vs.find((v) => (v.lang || '').toLowerCase().indexOf('es') === 0); if (es) u.voice = es;
+      window.speechSynthesis.speak(u);
+    } catch { /* el navegador puede bloquear la voz */ }
+  }
+  async function acusar(id, boton) {
+    try { await api(`/api/terreno/ordenes/${id}/ack`, { method: 'POST' }); if (boton) { boton.textContent = 'Enterado ✓'; boton.classList.add('listo'); boton.disabled = true; } }
+    catch (e) { toast(e.message); }
+  }
+  function pintarOrden(o) {
+    const cont = $('ordenes'); if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'ter-orden' + (o.prioridad === 'urgente' ? ' urg' : '');
+    const h = document.createElement('div'); h.className = 'oh';
+    const d = document.createElement('span'); d.className = 'd';
+    const ht = document.createElement('span'); ht.textContent = (o.prioridad === 'urgente' ? 'ORDEN URGENTE · ' : 'ORDEN · ') + hora(o.ts) + ' · ' + o.emisor;
+    h.append(d, ht);
+    const tx = document.createElement('div'); tx.className = 'ot'; tx.textContent = o.texto;
+    const bt = document.createElement('button'); bt.className = 'oa' + (o.acusada ? ' listo' : '');
+    bt.textContent = o.acusada ? 'Enterado ✓' : 'Enterado'; bt.disabled = !!o.acusada;
+    if (!o.acusada) bt.addEventListener('click', () => acusar(o.id, bt));
+    div.append(h, tx, bt);
+    cont.insertBefore(div, cont.firstChild);
+    while (cont.children.length > 4) cont.removeChild(cont.lastChild);
+  }
+  async function refrescarOrdenes() {
+    if (!clave) return;
+    let filas;
+    try { filas = await api('/api/terreno/ordenes'); } catch { return; }
+    const nuevas = (filas || []).filter((o) => !ordenesVistas[o.id]).sort((a, b) => a.id - b.id);
+    nuevas.forEach((o) => { ordenesVistas[o.id] = true; });
+    if (primerSondeoOrdenes) {
+      primerSondeoOrdenes = false;
+      // Al abrir: muestra la última orden sin acusar, sin repetir todo el historial en voz
+      const pend = nuevas.filter((o) => !o.acusada);
+      const ultima = pend[pend.length - 1];
+      nuevas.slice(-3).forEach(pintarOrden);
+      if (ultima) decir(ultima.texto, ultima.prioridad === 'urgente');
+      return;
+    }
+    nuevas.forEach((o) => { pintarOrden(o); if (!o.acusada) decir(o.texto, o.prioridad === 'urgente'); if (navigator.vibrate) navigator.vibrate(o.prioridad === 'urgente' ? [120, 60, 120] : 120); });
+  }
+
   async function accion(acc, nota) {
     try { await api(`/api/terreno/mision/${mision.id}`, { method: 'POST', body: { accion: acc, nota } }); await refrescar(); }
     catch (e) { toast(e.message); }
@@ -149,7 +200,9 @@
     $('vincular').classList.add('hidden'); $('app').classList.remove('hidden');
     if (datos) pintar(datos);
     iniciarGps();
+    refrescarOrdenes();
     setInterval(() => { if (!document.hidden) refrescar(); }, 4000);
+    setInterval(() => { if (!document.hidden) refrescarOrdenes(); }, 5000);
     setInterval(() => enviarPosicion(), 10000);
   }
   if (clave) { refrescar().then(() => { if (clave) arrancar(); }); } else { $('vincular').classList.remove('hidden'); }

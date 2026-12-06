@@ -206,3 +206,35 @@
   box-shadow:0 16px 40px -10px rgba(0,0,0,.7)}
 .atenea.min + .atn-fab{display:none}
 @media (max-width:640px){.atenea{right:8px;left:8px;bottom:8px;width:auto;max-width:none;max-height:80vh}}
+
+/* ======================================================================
+   COMANDO DE VOZ — botón push-to-talk del centro de mando
+   ====================================================================== */
+.cv-ptt{width:84px;height:84px;border-radius:50%;cursor:pointer;display:grid;place-items:center;
+  color:#CFF3EE;background:radial-gradient(circle at 32% 28%,#2F6A66,#0C171C);
+  border:2px solid rgba(90,196,186,.45);transition:transform .08s,box-shadow .2s;
+  box-shadow:0 10px 30px -8px rgba(0,0,0,.6)}
+.cv-ptt:hover{border-color:rgba(90,196,186,.7)}
+.cv-ptt:active{transform:scale(.96)}
+.cv-ptt.hot{color:#FFE3E3;background:radial-gradient(circle at 32% 28%,#E05656,#3A0E0E);
+  border-color:rgba(224,86,86,.8);animation:cv-ring 1.1s infinite}
+@keyframes cv-ring{0%{box-shadow:0 0 0 0 rgba(224,86,86,.55)}70%{box-shadow:0 0 0 16px rgba(224,86,86,0)}100%{box-shadow:0 0 0 0 rgba(224,86,86,0)}}
+#cv-log li{padding:10px 14px;display:flex;align-items:flex-start;gap:10px;justify-content:space-between}
+#cv-log .cv-txt{min-width:0}
+#cv-log .cv-meta{font-size:11px;color:var(--muted,#7C8A94);margin-top:2px}
+#cv-log .cv-ack{flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;letter-spacing:.04em;font-size:12px;
+  color:#8FD6CE;border:1px solid rgba(90,196,186,.3);border-radius:999px;padding:2px 9px;white-space:nowrap}
+#cv-log .cv-urg{color:#F2B8B8}
+/* Terreno: orden entrante que lee el audífono */
+.ter-orden{margin:0 0 12px;border-radius:14px;padding:14px 16px;background:rgba(47,106,102,.16);
+  border:1px solid rgba(90,196,186,.3)}
+.ter-orden.urg{background:rgba(224,86,86,.16);border-color:rgba(224,86,86,.45)}
+.ter-orden .oh{display:flex;align-items:center;gap:8px;font-family:'Barlow Condensed',sans-serif;
+  letter-spacing:.06em;font-size:13px;color:#CFF3EE;margin-bottom:6px}
+.ter-orden .oh .d{width:8px;height:8px;border-radius:50%;background:#37C06A;animation:atn-pulse 2s infinite}
+.ter-orden.urg .oh .d{background:#E05656}
+.ter-orden .ot{font-size:16px;line-height:1.4;color:#EAF6F4}
+.ter-orden .oa{margin-top:10px;width:100%;padding:10px;border-radius:10px;border:none;cursor:pointer;
+  font-family:'Barlow Condensed',sans-serif;letter-spacing:.04em;font-size:15px;
+  background:linear-gradient(180deg,#2F6A66,#1C4744);color:#EAF6F4}
+.ter-orden .oa.listo{background:transparent;border:1px solid rgba(90,196,186,.4);color:#8FD6CE}

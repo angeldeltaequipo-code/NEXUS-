@@ -199,6 +199,7 @@
   // ---------------------------------------------------------------- alertas
   function alertar(ev, motivo) {
     if (!ev) return;
+    if (ev.id != null && casosVistos[ev.id]) return;   // ya presentado
     ev.motivo = motivo || ev.motivo;
     var critica = ev.nivel === 'CRITICA';
     minimizar(false);
@@ -215,7 +216,38 @@
     ];
     add('ella', html, cta);
     ultimaAlerta = ev;
+    if (ev.id != null) casosVistos[ev.id] = true;
     if (sonidoOn() && voz()) voz().locutar(ev, motivo);   // reporte hablado completo
+  }
+
+  // ATENEA vigila los casos ella misma (no depende de la pestaña En vivo):
+  // presenta el caso activo al entrar y cualquier alerta nueva apenas ocurre.
+  var casosVistos = {};
+  var primerBarrido = true;
+  function motivoDe(e) {
+    return String(e.estado || '').replace(/^LISTA NEGRA:\s*/i, '').replace(/^CLONACI[OÓ]N.*/i, 'Posible patente clonada');
+  }
+  async function sondearCasos() {
+    if (document.hidden) return;
+    try {
+      var mapa = await api('/api/mapa');
+      var crit = (mapa && mapa.alertas || []).filter(function (e) { return e.nivel; });
+      if (primerBarrido) {
+        primerBarrido = false;
+        crit.forEach(function (e) { casosVistos[e.id] = true; });
+        var ult = crit[0];
+        if (ult) {
+          ultimaAlerta = ult;
+          delete casosVistos[ult.id];          // permitir presentarlo una vez
+          setTimeout(function () { alertar(ult, motivoDe(ult)); }, 1200);
+        }
+        return;
+      }
+      crit.filter(function (e) { return !casosVistos[e.id]; })
+        .sort(function (a, b) { return a.id - b.id; })
+        .slice(-3)
+        .forEach(function (e) { alertar(e, motivoDe(e)); });
+    } catch (e) { /* reintenta en el próximo ciclo */ }
   }
 
   // ------------------------------------------------- inteligencia (doctrina)
@@ -299,6 +331,21 @@
       return;
     }
 
+    // Transmitir por el comando de voz a terreno
+    if (/transmit|dile a|avisa|comunica|p[aá]sale|anuncia|a todas las unidades|por radio|al equipo/.test(low)) {
+      var m2 = t.match(/(?:transmite|dile a|avisa|comunica|p[aá]sale|anuncia)[^:]*:\s*(.+)/i);
+      var cuerpo = m2 ? m2[1].trim() : t.replace(/^.*?(transmite|avisa|comunica|anuncia)\s*/i, '').trim();
+      if (!cuerpo) { ella('¿Qué transmito a terreno? Dímelo así: "transmite a todas las unidades: …".', { hablar: true }); return; }
+      var dest = /patrull/.test(low) ? 'tipo:patrulla' : /guardia/.test(low) ? 'tipo:guardia' : 'todos';
+      var urg = /urgent|emergencia|ya|ahora/.test(low) ? 'urgente' : 'normal';
+      if (window.NexusComando) {
+        try { await window.NexusComando.transmitir(cuerpo, dest, urg);
+          ella('Transmitido a terreno: "' + esc(cuerpo) + '". Las unidades lo reciben en su audífono.', { dice: 'Transmitido a terreno. ' + cuerpo });
+        } catch (e) { ella('No pude transmitir: ' + esc(e.message), { hablar: true }); }
+      } else { ella('El comando de voz no está disponible en esta vista.', { hablar: true }); }
+      return;
+    }
+
     if (/despach|env[ií]|manda|desplieg|movili/.test(low)) {
       var tipo = /patrull/.test(low) ? 'patrulla'
         : /guardia/.test(low) ? 'guardia'
@@ -370,6 +417,9 @@
     minimizar(min);
     // Saludo
     add('ella', 'A sus órdenes. Soy <span class="pz">ATENEA</span>, su encargada de seguridad. Trabajo con doctrina de inteligencia <span class="pz">rusa, coreana y china</span> como apoyo a la decisión. Pídame una apreciación, desplegar una unidad, rastrear una patente o el resumen del día.');
+    // Vigilancia de casos (presenta el caso activo y las alertas nuevas)
+    sondearCasos();
+    setInterval(sondearCasos, 12000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
