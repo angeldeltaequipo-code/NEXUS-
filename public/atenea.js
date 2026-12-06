@@ -228,6 +228,11 @@
     ];
     add('ella', html, cta);
     if (sonidoOn() && voz()) voz().decir('Atención. ' + inc.titulo + '. Protocolo enjambre: converjo unidades y apoyo aéreo a la última posición conocida para recuperar el dron e interceptar al atacante. La decisión es suya.', true);
+    // Aviso automático de voz a terreno (comando de voz)
+    if (window.NexusComando) {
+      window.NexusComando.transmitir('Todas las unidades, atención: dron sin enlace, posible ataque' + (inc.comuna ? ' en ' + inc.comuna : '') + '. Converjan a la última posición conocida para recuperar e interceptar.', 'todos', 'urgente').catch(function () {});
+      add('sis', 'Aviso transmitido a terreno por el comando de voz.');
+    }
   }
 
   // ---------------------------------------------------------------- alertas
@@ -246,6 +251,7 @@
       { texto: 'Enviar guardia', accion: function (b) { despachar('guardia', ev, b); } },
       { texto: 'Apoyo aéreo', accion: function (b) { despachar('aereo', ev, b); } },
       { texto: 'Apreciación', accion: function () { apreciacion(ev); } },
+      { texto: 'Plan de recuperación', accion: function () { planRecuperacion(ev); } },
       { texto: 'Ver en táctica', accion: verTactica },
     ];
     add('ella', html, cta);
@@ -275,12 +281,12 @@
           delete casosVistos[ult.id];          // permitir presentarlo una vez
           setTimeout(function () { alertar(ult, motivoDe(ult)); }, 1200);
         }
-        return;
+      } else {
+        crit.filter(function (e) { return !casosVistos[e.id]; })
+          .sort(function (a, b) { return a.id - b.id; })
+          .slice(-3)
+          .forEach(function (e) { alertar(e, motivoDe(e)); });
       }
-      crit.filter(function (e) { return !casosVistos[e.id]; })
-        .sort(function (a, b) { return a.id - b.id; })
-        .slice(-3)
-        .forEach(function (e) { alertar(e, motivoDe(e)); });
     } catch (e) { /* reintenta en el próximo ciclo */ }
     // Protocolo enjambre: drones caídos / bajo ataque (incidentes tipo dron_caido)
     try {
@@ -296,6 +302,58 @@
     } catch (e) { /* reintenta */ }
   }
   var primerEnjambre = true;
+
+  // --------------------------------------- plan de recuperación / informe
+  // Para un vehículo con encargo: arma el informe operativo que se entrega al
+  // equipo competente (Carabineros / GOPE / PDI) con pasos concretos, y lo
+  // enlaza con el expediente sellado para la Fiscalía.
+  async function planRecuperacion(ev) {
+    if (!ev || !ev.patente) { ella('¿De qué vehículo preparo el plan? Dame la patente o deja el caso activo.', { hablar: true }); return; }
+    add('ella', 'Preparando el plan de recuperación…');
+    try {
+      var inc = await incidenteDe(ev).catch(function () { return null; });
+      var pred = [], sug = [];
+      if (inc && inc.id) { var det = await api('/api/incidentes/' + inc.id).catch(function () { return {}; }); pred = det.prediccion || []; sug = det.sugeridas || []; }
+      var lugar = ev.pasaje || ev.camara || 'cámara de la red';
+      var cuando = ev.timestamp ? new Date(ev.timestamp).toLocaleString('es-CL', { timeZone: 'America/Santiago', hour12: false }) : '';
+      var cortes = pred.slice(0, 3).map(function (x) { return x.lugar + (x.comuna ? ' (' + x.comuna + ')' : ''); });
+      var cercana = sug[0];
+
+      var P = [];
+      P.push('PLAN DE RECUPERACIÓN — VEHÍCULO CON ENCARGO');
+      P.push('Patente: ' + ev.patente + (ev.color ? ' · color ' + ev.color : ''));
+      P.push('Motivo: ' + (ev.motivo || motivoDe(ev)));
+      P.push('Detección: ' + lugar + (ev.comuna ? ', ' + ev.comuna : '') + (ev.camara ? ' (' + ev.camara + ')' : '') + (cuando ? ' · ' + cuando : '') + (ev.confianza ? ' · confianza ' + ev.confianza : ''));
+      if (cortes.length) P.push('Ruta probable / puntos de corte: ' + cortes.join(' · '));
+      P.push('');
+      P.push('APRECIACIÓN OPERATIVA');
+      P.push('Maniobra: no perseguir. Cerrar salidas y converger sobre punto seguro.' + (cortes.length ? ' Prioridad de corte: ' + cortes[0] + '.' : ''));
+      if (cercana) P.push('Unidad más cercana: ' + cercana.nombre + ' (~' + cercana.etaMin + ' min).');
+      P.push('');
+      P.push('PASOS PARA EL EQUIPO COMPETENTE');
+      P.push('1. Confirmar el encargo vigente por robo en Auto Seguro (autoseguro.gob.cl) o en el SIAC de Carabineros.');
+      P.push('2. Dar aviso a Carabineros (CENCO / 133) con patente, ubicación y hora. Si hay violencia o riesgo, solicitar apoyo de GOPE.');
+      P.push('3. Cerrar salidas y NO iniciar persecución temeraria: converger para interceptar en un punto seguro.');
+      P.push('4. Si la recuperación implica detención o indagar responsables, derivar a la PDI (investigación) para el procedimiento.');
+      P.push('5. Resguardar la cadena de custodia del vehículo y la evidencia.');
+      P.push('6. Emitir el EXPEDIENTE sellado (folio NX-AAAA-…) con las lecturas de los últimos 30 días, para la Fiscalía / causa.');
+      P.push('');
+      P.push('BASE LEGAL: Ley 21.719 (protección de datos). Se leen patentes de vehículos; no se identifica a personas. Consulta auditada con motivo, usuario y hora.');
+      var texto = P.join('\n');
+
+      var html = '<b>Plan de recuperación — ' + (window.NexusPlaca ? window.NexusPlaca(ev.patente) : esc(ev.patente)) + '</b><br>'
+        + esc(P.slice(1).join('\n')).replace(/\n/g, '<br>');
+      add('ella', html, [
+        { texto: 'Copiar informe', accion: function (b) { if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function () { b.textContent = 'Copiado ✓'; }).catch(function () {}); } },
+        { texto: 'Transmitir a terreno', accion: function () {
+          if (window.NexusComando) { window.NexusComando.transmitir('Atención: vehículo con encargo ' + ev.patente + ' detectado en ' + lugar + '. Cerrar salidas y converger, no perseguir.', 'todos', 'urgente'); ella('Transmitido a terreno.', { dice: 'Transmitido a terreno.' }); }
+          else ella('El comando de voz no está disponible en esta vista.', { hablar: false }); } },
+        { texto: 'Ir a emitir expediente', accion: function () { irA('investigacion'); ella('Abrí Investigación para emitir el expediente sellado (requiere el N° de causa o requerimiento).', { hablar: false }); } },
+        { texto: 'Ver en táctica', accion: verTactica },
+      ]);
+      if (sonidoOn() && voz()) voz().decir('Plan de recuperación listo para ' + deletrear(ev.patente) + '. En resumen: confirmar el encargo, avisar a Carabineros, cerrar salidas sin perseguir, derivar a investigación si corresponde, y emitir el expediente para la Fiscalía.', true);
+    } catch (e) { ella('No pude preparar el plan: ' + esc(e.message), { hablar: true }); }
+  }
 
   // ------------------------------------------------- inteligencia (doctrina)
   // Marcos reales aplicados como APOYO A LA DECISIÓN (la decisión es del humano):
@@ -397,6 +455,12 @@
           ella('Transmitido a terreno: "' + esc(cuerpo) + '". Las unidades lo reciben en su audífono.', { dice: 'Transmitido a terreno. ' + cuerpo });
         } catch (e) { ella('No pude transmitir: ' + esc(e.message), { hablar: true }); }
       } else { ella('El comando de voz no está disponible en esta vista.', { hablar: true }); }
+      return;
+    }
+
+    // Plan de recuperación / informe para el equipo competente
+    if (/plan de recuperaci|recuperar|informe|entregar|gope|investigaci[oó]n.*(veh|patente|caso)|qu[eé] hacemos con/.test(low)) {
+      await planRecuperacion(patente ? { patente: patente, nivel: 'CRITICA' } : ultimaAlerta);
       return;
     }
 
