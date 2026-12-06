@@ -46,7 +46,8 @@
   ];
   var ZONA = [-71.5905, -35.8388]; // centro del anillo de contención
 
-  var activo = false, markers = [], cardEl = null, planEl = null;
+  var activo = false, markers = [], cardEl = null, planEl = null, dronEl = null;
+  var DRON_ALT = 120;
   function mapa() { return window.__nexusMapa || null; }
 
   function anillo(center, km, n) {
@@ -93,6 +94,64 @@
   }
   function cerrarPlan() { if (planEl) { planEl.remove(); planEl = null; } }
 
+  // ----- Comando de rutas del dron (plan de misión; el vuelo real se conecta por el gateway) -----
+  var DCMD_IC = {
+    punto: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11a7 7 0 1114 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.4"/></svg>',
+    orbita: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.2"/><circle cx="12" cy="12" r="2"/></svg>',
+    perim: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="1.6"/></svg>',
+    dron: ICONS.dron,
+  };
+  function limpiarMision() {
+    var map = mapa(); if (!map) return;
+    ['tac-mis-line', 'tac-mis-wp'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+    if (map.getSource('tac-mis')) map.removeSource('tac-mis');
+  }
+  function dibujarMision(coordsLinea, waypoints) {
+    var map = mapa(); limpiarMision();
+    map.addSource('tac-mis', { type: 'geojson', data: fc([linea(coordsLinea)].concat(waypoints.map(function (w) { return punto(w); }))) });
+    map.addLayer({ id: 'tac-mis-line', type: 'line', source: 'tac-mis', filter: ['==', '$type', 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#35C9BD', 'line-width': 2, 'line-dasharray': [2, 1.4], 'line-opacity': 0.9 } });
+    map.addLayer({ id: 'tac-mis-wp', type: 'circle', source: 'tac-mis', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#0A0F16', 'circle-stroke-color': '#35C9BD', 'circle-stroke-width': 1.8 } });
+  }
+  function planDron(titulo, rows) {
+    if (!dronEl) return;
+    var cont = dronEl.querySelector('.dcmd-plan');
+    var html = '<div class="ttl">' + titulo + '</div>'
+      + rows.map(function (r) { return '<div class="rw"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>'; }).join('')
+      + '<span class="st">Plan de misión listo. Pendiente de autorización del piloto (DGAC).</span>';
+    cont.innerHTML = html; cont.classList.add('show');
+    dronEl.querySelectorAll('.dcmd-b').forEach(function (b) { b.classList.toggle('on', b.dataset.cmd === titulo); });
+  }
+  function misionOrbita() {
+    var orb = anillo(LOCK, 0.3, 24);
+    dibujarMision([DRON].concat(orb), [orb[0], orb[6], orb[12], orb[18]]);
+    planDron('Orbitar objetivo', [['Objetivo', 'PXTV·61'], ['Radio', '300 m'], ['Altitud', DRON_ALT + ' m'], ['Acción', 'Cámara al objetivo'], ['Ciclo', '~2 min']]);
+  }
+  function misionPunto() {
+    var dest = [-71.5885, -35.8360];
+    dibujarMision([DRON, dest], [dest]);
+    planDron('Ir a punto', [['Destino', 'Av. Ibáñez (corte)'], ['Altitud', DRON_ALT + ' m'], ['Acción', 'Observación'], ['Distancia', '~0.9 km'], ['ETA', '~1 min']]);
+  }
+  function misionPerimetro() {
+    var loop = anillo(ZONA, 0.6, 20);
+    dibujarMision([DRON].concat(loop), [loop[0], loop[5], loop[10], loop[15]]);
+    planDron('Patrullar perímetro N', [['Zona', 'Perímetro norte'], ['Altitud', (DRON_ALT + 10) + ' m'], ['Acción', 'Patrulla autónoma'], ['Ciclo', '~8 min']]);
+  }
+  function panelDron() {
+    var card = document.createElement('div'); card.className = 'tac-dcmd';
+    card.innerHTML = '<div class="h">' + DCMD_IC.dron + 'COMANDO DE DRON · DRN·01</div>'
+      + '<div class="btns">'
+      + '<button class="dcmd-b" data-cmd="Ir a punto">' + DCMD_IC.punto + 'Ir a punto</button>'
+      + '<button class="dcmd-b" data-cmd="Orbitar objetivo">' + DCMD_IC.orbita + 'Orbitar objetivo</button>'
+      + '<button class="dcmd-b" data-cmd="Patrullar perímetro N">' + DCMD_IC.perim + 'Patrullar perímetro</button>'
+      + '</div><div class="dcmd-plan"></div>';
+    var bs = card.querySelectorAll('.dcmd-b');
+    bs[0].addEventListener('click', misionPunto);
+    bs[1].addEventListener('click', misionOrbita);
+    bs[2].addEventListener('click', misionPerimetro);
+    mapa().getContainer().appendChild(card); dronEl = card;
+  }
+  function cerrarDron() { limpiarMision(); if (dronEl) { dronEl.remove(); dronEl = null; } }
+
   function agregarCapas() {
     var map = mapa(); if (!map || map.getSource('tac-ruta')) return;
 
@@ -132,13 +191,14 @@
     });
 
     panelPlan();
+    panelDron();
     map.on('click', cerrarFicha);
   }
 
   function quitarCapas() {
     var map = mapa();
     markers.forEach(function (m) { m.remove(); }); markers = [];
-    cerrarFicha(); cerrarPlan();
+    cerrarFicha(); cerrarPlan(); cerrarDron();
     if (!map) return;
     ['tac-ruta-real', 'tac-ruta-pred', 'tac-pings', 'tac-anillos', 'tac-cont', 'tac-desp'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
     ['tac-ruta', 'tac-pings', 'tac-anillos', 'tac-cont', 'tac-desp'].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
@@ -164,7 +224,7 @@
     if (!b) return;
     b.addEventListener('click', function () { activo ? desactivar() : activar(); });
     var map = mapa();
-    if (map && map.on) map.on('style.load', function () { if (activo) { markers = []; cardEl = null; planEl = null; agregarCapas(); } });
+    if (map && map.on) map.on('style.load', function () { if (activo) { markers = []; cardEl = null; planEl = null; dronEl = null; agregarCapas(); } });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
