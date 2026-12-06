@@ -143,8 +143,20 @@ function crearApp(cfg, log = console) {
   app.get('/sitemap.xml', (req, res) => (esSitio(req)
     ? res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://${req.hostname}/</loc></url><url><loc>https://${req.hostname}/verificar.html</loc></url></urlset>`)
     : res.status(404).end()));
-  app.get('/', (req, res, next) => (hostsSitio.has(String(req.hostname || '').toLowerCase())
-    ? res.sendFile(path.join(__dirname, 'public', 'sitio', 'index.html')) : next()));
+  // Sesión válida sin usar el middleware (para decidir qué HTML servir y evitar el parpadeo del panel antes del login).
+  const sesionValida = (req) => {
+    const token = auth.leerCookie(req);
+    if (!token) return false;
+    const fila = db.prepare('SELECT s.expira FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ? AND u.activo = 1').get(sha256(token));
+    return Boolean(fila && fila.expira >= new Date().toISOString());
+  };
+  // El panel (app) solo se entrega con sesión; sin ella, redirige al login ANTES de dibujar nada.
+  const servirApp = (req, res) => (sesionValida(req)
+    ? res.sendFile(path.join(__dirname, 'public', 'index.html'))
+    : res.redirect('/login.html'));
+  app.get('/', (req, res) => (hostsSitio.has(String(req.hostname || '').toLowerCase())
+    ? res.sendFile(path.join(__dirname, 'public', 'sitio', 'index.html')) : servirApp(req, res)));
+  app.get('/index.html', (req, res) => servirApp(req, res));
   app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html' }));
   // Motor de mapas servido desde el propio equipo (sin CDN)
   // Tipografía Barlow (inspirada en la señalética vial), servida desde este mismo servidor
