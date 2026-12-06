@@ -24,64 +24,71 @@
     </span>
   </div>
 
-  <div class="flex-1 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-    <section class="hidden lg:flex flex-col justify-between border-r border-linea px-16 py-14 bg-panel c2-grid-bg">
-      <img src="/marca/logo-security.svg" alt="NEXUS Security" class="h-10 w-auto self-start relative">
-      <div class="relative">
-        <span class="c2-kicker">Plataforma de seguridad · Linares</span>
-        <div class="lectura-escaner relative inline-block mb-10" aria-hidden="true">
-          <span class="placa placa-gigante">RJ<i class="placa-sep"></i>KT<i class="placa-sep"></i>83</span>
-        </div>
-        <h1 class="font-vial text-[3.4rem] font-semibold leading-[1.03] tracking-wide max-w-md">Ver, decidir y actuar en un solo lugar.</h1>
-        <p class="text-muted text-lg mt-6 max-w-md leading-relaxed">Centro de mando para la seguridad de comunas y recintos: patentes, drones térmicos y unidades en terreno, con cada acción auditada.</p>
-      </div>
-      <div class="relative">
-        <div class="c2-status">
-          <span><b>●</b> Enlace cifrado (TLS)</span>
-          <span><b>●</b> Bitácora activa</span>
-          <span><b>●</b> Sin reconocimiento facial</span>
-        </div>
-        <p class="text-sm text-muted max-w-md">Acceso restringido. Toda actividad queda registrada según la Ley 21.719. <a href="/transparencia.html" class="underline hover:text-tinta">Portal de transparencia</a></p>
-      </div>
-    </section>
+  <div class="term-wrap c2-grid-bg">
+    <div class="term">
+      <span class="term-tk tl"></span><span class="term-tk tr"></span><span class="term-tk bl"></span><span class="term-tk br"></span>
 
-    <main class="min-h-full flex items-center justify-center p-6 lg:p-10">
-      <div class="w-full max-w-sm">
-        <img src="/marca/logo-security.svg" alt="NEXUS Security" class="h-9 w-auto mb-10 lg:hidden">
-        <span class="c2-seal mb-6">
-          <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>
-          ACCESO SEGURO
-        </span>
-        <h2 class="font-vial text-[2rem] font-semibold tracking-wide leading-tight">Ingresar al centro de comando</h2>
-        <p class="text-muted mt-2.5 mb-8">Use su cuenta personal. No comparta su contraseña.</p>
+      <div class="term-bar top">
+        <span><b>NEXUS SECURITY</b> · TERMINAL DE ACCESO</span>
+        <span class="r"><span>NODO LINARES · C-4</span><span class="c2-ok"><span class="c2-dot"></span>CANAL SEGURO</span></span>
+      </div>
 
-        <div id="demo-aviso" class="hidden mb-6 rounded-lg border border-precaucion/40 bg-precaucion/10 p-4 text-sm">
-          <p class="font-semibold text-precaucion">Demostración con datos ficticios</p>
-          <p class="mt-1 text-tinta/90">Usuario <b>demo</b> y contraseña <b id="demo-pass"></b>. Ya están completados.</p>
+      <div class="term-grid">
+        <div class="term-l">
+          <img src="/marca/logo-security.svg" alt="NEXUS Security" class="h-9 w-auto mb-9 relative">
+          <span class="c2-kicker">Centro de mando · Linares</span>
+          <h1 class="font-vial text-[2.6rem] font-semibold leading-[1.05] tracking-wide">Acceso al centro de mando.</h1>
+          <p class="text-muted mt-4 leading-relaxed max-w-sm">Seguridad de comunas y recintos: patentes, drones térmicos y unidades en terreno, con cada acción auditada.</p>
+          <div class="term-stat">
+            <div class="c"><div class="k">Nodo</div><div class="v">LINARES-01</div></div>
+            <div class="c"><div class="k">Enlace</div><div class="v c">Cifrado · TLS</div></div>
+            <div class="c"><div class="k">Cámaras</div><div class="v">37 / 39</div></div>
+            <div class="c"><div class="k">Auditoría</div><div class="v g">Activa</div></div>
+          </div>
+          <p class="text-sm text-muted max-w-sm">Acceso restringido. Toda actividad queda registrada según la Ley 21.719, sin reconocimiento facial.</p>
         </div>
 
-        <form id="form" class="space-y-4">
-          <div>
-            <label for="usuario" class="block text-xs font-medium tracking-wide uppercase text-muted mb-1.5">Usuario</label>
-            <input id="usuario" autocomplete="username" required autofocus class="input py-2.5 text-base">
+        <div class="term-r">
+          <span class="c2-seal mb-6">
+            <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>
+            ACCESO SEGURO
+          </span>
+          <h2 class="font-vial text-2xl font-semibold tracking-wide">Credenciales</h2>
+          <p class="text-muted mt-2 mb-7 text-sm">Use su cuenta personal. No comparta su contraseña.</p>
+
+          <div id="demo-aviso" class="hidden mb-6 rounded-lg border border-precaucion/40 bg-precaucion/10 p-4 text-sm">
+            <p class="font-semibold text-precaucion">Demostración con datos ficticios</p>
+            <p class="mt-1 text-tinta/90">Usuario <b>demo</b> y contraseña <b id="demo-pass"></b>. Ya están completados.</p>
           </div>
-          <div>
-            <label for="password" class="block text-xs font-medium tracking-wide uppercase text-muted mb-1.5">Contraseña</label>
-            <input id="password" type="password" autocomplete="current-password" required class="input py-2.5 text-base">
-          </div>
-          <div id="campo-codigo" class="hidden">
-            <label for="codigo" class="block text-xs font-medium tracking-wide uppercase text-muted mb-1.5">Código de verificación</label>
-            <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 dígitos"
-              class="input py-2.5 font-vial text-2xl font-semibold tracking-[0.3em]">
-            <p class="mt-1.5 text-xs text-muted">Ábralo en su app de autenticación. Si perdió el celular, use un código de recuperación (XXXX-XXXX).</p>
-          </div>
-          <p id="error" class="hidden text-sm text-alerta bg-alerta/10 border border-alerta/40 rounded-md px-3 py-2"></p>
-          <button class="btn-primario w-full py-3.5 text-base">Ingresar</button>
-        </form>
-        <p class="text-xs text-muted mt-8 lg:hidden">Acceso restringido. Toda actividad queda registrada (Ley 21.719). <a href="/transparencia.html" class="underline">Transparencia</a></p>
+
+          <form id="form" class="space-y-4">
+            <div>
+              <label for="usuario" class="block text-xs font-medium tracking-wide uppercase text-muted mb-1.5">Usuario</label>
+              <input id="usuario" autocomplete="username" required autofocus class="input py-2.5 text-base">
+            </div>
+            <div>
+              <label for="password" class="block text-xs font-medium tracking-wide uppercase text-muted mb-1.5">Contraseña</label>
+              <input id="password" type="password" autocomplete="current-password" required class="input py-2.5 text-base">
+            </div>
+            <div id="campo-codigo" class="hidden">
+              <label for="codigo" class="block text-xs font-medium tracking-wide uppercase text-muted mb-1.5">Código de verificación</label>
+              <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="6 dígitos"
+                class="input py-2.5 font-vial text-2xl font-semibold tracking-[0.3em]">
+              <p class="mt-1.5 text-xs text-muted">Ábralo en su app de autenticación. Si perdió el celular, use un código de recuperación (XXXX-XXXX).</p>
+            </div>
+            <p id="error" class="hidden text-sm text-alerta bg-alerta/10 border border-alerta/40 rounded-md px-3 py-2"></p>
+            <button class="btn-primario w-full py-3.5 text-base">Ingresar al sistema</button>
+          </form>
+        </div>
       </div>
-    </main>
+
+      <div class="term-bar bot">
+        <span>CANAL CIFRADO · SESIÓN AUDITADA (Ley 21.719)</span>
+        <span class="r"><a href="/transparencia.html" class="underline hover:text-tinta">Portal de transparencia</a></span>
+      </div>
+    </div>
   </div>
+
   <script src="/login.js"></script>
 </body>
 </html>
