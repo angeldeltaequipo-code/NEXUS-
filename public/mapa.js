@@ -439,6 +439,18 @@
   /** Centra el mapa en un punto (lo usa la vista de drones) */
   function volar(lng, lat, zoom = 16) { if (mapa) mapa.flyTo({ center: [lng, lat], zoom, duration: 1400 }); }
 
+  /** Marca en el mapa una ubicación compartida por el chat y vuela hacia ella */
+  let marcadoresCompartidos = [];
+  function marcarPunto(lat, lng, label) {
+    if (!mapa || lat == null || lng == null) return;
+    const el = document.createElement('div');
+    el.className = 'pin-compartido';
+    if (label) el.title = label;
+    marcadoresCompartidos.push(new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(mapa));
+    if (marcadoresCompartidos.length > 20) marcadoresCompartidos.shift().remove();
+    volar(lng, lat, 16);
+  }
+
   /** Espera un clic en el mapa y devuelve sus coordenadas (para ubicar un aviso nuevo) */
   async function elegirPunto() {
     await iniciar();
@@ -448,5 +460,5 @@
     });
   }
 
-  window.NexusMapa = { iniciar, refrescar, rastrear, volar, elegirPunto };
+  window.NexusMapa = { iniciar, refrescar, rastrear, volar, elegirPunto, marcarPunto };
 })();

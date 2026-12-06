@@ -261,3 +261,15 @@
 .ter-chat .m{font-size:10px;opacity:.7;margin-bottom:1px}
 .chat-card{height:calc(100vh - 11rem)}
 .ter-chat-card{height:46vh}
+/* pin de ubicación compartida por el chat */
+.pin-compartido{width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+  background:#5AC4BA;border:2px solid #0A0F14;box-shadow:0 0 0 2px rgba(90,196,186,.4),0 6px 14px -4px rgba(0,0,0,.6)}
+.pin-compartido::after{content:"";position:absolute;top:5px;left:5px;width:6px;height:6px;border-radius:50%;background:#0A0F14}
+/* botones de ubicación en el chat */
+.chat-ubic{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-family:'Barlow Condensed',sans-serif;
+  letter-spacing:.04em;font-size:12px;padding:5px 10px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(90,196,186,.4);background:rgba(47,106,102,.16);color:#CFF3EE}
+.chat-ubic:hover{background:rgba(47,106,102,.3)}
+.btn-ubic{flex:0 0 auto;width:40px;height:40px;border-radius:10px;cursor:pointer;display:grid;place-items:center;
+  background:rgba(47,106,102,.16);border:1px solid rgba(90,196,186,.4);color:#CFF3EE}
+.btn-ubic:hover{background:rgba(47,106,102,.3)}

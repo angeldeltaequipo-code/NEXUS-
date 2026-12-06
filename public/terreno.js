@@ -159,8 +159,22 @@
     const mio = m.autorTipo === 'unidad';
     const b = document.createElement('div');
     b.className = 'b ' + (mio ? 'mio' : 'otro');
-    b.innerHTML = `<div class="m">${esc(m.autor)} · ${hora(m.ts)}</div>${esc(m.texto)}`;
+    let html = `<div class="m">${esc(m.autor)} · ${hora(m.ts)}</div>${esc(m.texto)}`;
+    if (m.lat != null && m.lng != null) {
+      html += `<br><a class="chat-ubic" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${m.lat},${m.lng}">📍 Ver ubicación</a>`;
+    }
+    b.innerHTML = html;
     cont.appendChild(b);
+  }
+  async function compartirUbicacion() {
+    let aqui = pos;
+    if (!aqui && navigator.geolocation) {
+      try { aqui = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { timeout: 8000 })); }
+      catch { toast('No pude obtener tu ubicación'); return; }
+    }
+    if (!aqui) { toast('Ubicación no disponible'); return; }
+    try { await api('/api/terreno/chat', { method: 'POST', body: { canal: 'general', texto: '📍 Mi ubicación', lat: aqui.lat, lng: aqui.lng } }); await refrescarChat(); }
+    catch (e) { toast(e.message); }
   }
   async function refrescarChat() {
     if (!clave) return;
@@ -237,6 +251,8 @@
     if (chatWrap) chatWrap.classList.remove('hidden');
     const chatForm = $('ter-chat-form');
     if (chatForm && !chatForm.dataset.listo) { chatForm.dataset.listo = '1'; chatForm.addEventListener('submit', enviarChat); }
+    const ubicBtn = $('ter-ubic-btn');
+    if (ubicBtn && !ubicBtn.dataset.listo) { ubicBtn.dataset.listo = '1'; ubicBtn.addEventListener('click', compartirUbicacion); }
     refrescarChat();
     setInterval(() => { if (!document.hidden) refrescar(); }, 4000);
     setInterval(() => { if (!document.hidden) refrescarOrdenes(); }, 5000);

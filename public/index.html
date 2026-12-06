@@ -312,6 +312,9 @@
         <ul id="chat-mensajes" class="flex-1 overflow-y-auto px-5 py-4 space-y-2"></ul>
         <p id="chat-vacio" class="hidden px-5 py-10 text-center text-sm text-muted">Sin mensajes en este canal todavía. Escriba el primero.</p>
         <form id="chat-form" class="border-t border-linea p-3 flex gap-2">
+          <button type="button" id="chat-ubic-btn" class="btn-ubic" title="Compartir un punto en el mapa" aria-label="Compartir ubicación">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          </button>
           <input id="chat-texto" maxlength="1000" autocomplete="off" placeholder="Escriba un mensaje para el canal…" class="input flex-1">
           <button class="btn-primario" aria-label="Enviar">Enviar</button>
         </form>

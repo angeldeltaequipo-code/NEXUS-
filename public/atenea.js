@@ -16,6 +16,7 @@
   var voz = function () { return window.NexusVoz; };
   var sonidoOn = function () { return !window.__nexusVozData || window.__nexusVozData.sonido !== false; };
   var ultimaAlerta = null;
+  var tabAtenea = null;   // pestaña activa del panel; en 'chat' ATENEA no se reabre sola
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -219,7 +220,7 @@
   // Protocolo enjambre: un dron perdió el enlace en vuelo (posible ataque)
   var enjambreVistos = {};
   function presentarEnjambre(inc) {
-    minimizar(false);
+    if (tabAtenea !== 'chat') minimizar(false);
     var html = '<b>⚠ Protocolo enjambre.</b> ' + esc(inc.titulo) + '. Converger sensores y unidades a la última posición para recuperar el dron e interceptar al atacante. <b>¿Desplazo la respuesta?</b>';
     var cta = [
       { texto: 'Enviar patrulla', crit: true, accion: function (b) { despacharAInc(inc.id, 'patrulla', b); } },
@@ -241,7 +242,7 @@
     if (ev.id != null && casosVistos[ev.id]) return;   // ya presentado
     ev.motivo = motivo || ev.motivo;
     var critica = ev.nivel === 'CRITICA';
-    minimizar(false);
+    if (tabAtenea !== 'chat') minimizar(false);   // en el Chat no se reabre para no taparlo
     var placa = window.NexusPlaca ? window.NexusPlaca(ev.patente) : esc(ev.patente);
     var lugar = ev.pasaje || ev.camara || 'la red';
     var html = '<b>' + (critica ? 'Alerta crítica' : 'Precaución') + '.</b> ' + placa + ' — ' + esc(motivo || 'en lista de alerta')
@@ -543,5 +544,21 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  window.Atenea = { alertar: alertar, ordenar: ordenar, abrir: function () { minimizar(false); } };
+  // El centro de mando avisa a ATENEA cuándo cambia de pestaña: en el Chat de
+  // equipos se aparta (se minimiza) para no tapar el campo de mensaje; al salir
+  // vuelve a abrirse si ella misma se había minimizado por eso.
+  var minPorChat = false;
+  function enTab(tab) {
+    tabAtenea = tab;
+    var d = $('atenea'); if (!d) return;
+    var fab = $('atn-fab');
+    if (tab === 'chat') {
+      if (!d.classList.contains('min')) { minimizar(true); minPorChat = true; }
+      if (fab) fab.style.display = 'none';   // en el Chat, ATENEA se aparta por completo
+    } else if (minPorChat) {
+      minPorChat = false; minimizar(false);
+    }
+  }
+
+  window.Atenea = { alertar: alertar, ordenar: ordenar, abrir: function () { minimizar(false); }, min: function (v) { minimizar(!!v); }, enTab: enTab };
 })();
