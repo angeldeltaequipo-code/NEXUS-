@@ -6,6 +6,7 @@ const TZ = 'America/Santiago';
 let yo = null;
 let ultimoIdAlerta = null;   // para no sonar con alertas antiguas al cargar
 let sonidoActivo = localStorage.getItem('nexus_sonido') !== 'off';
+let esDemo = false;
 let tabActual = 'vivo';
 
 // ------------------------------------------------------------ utilidades
@@ -127,7 +128,7 @@ function beep() {
   } catch { /* el navegador puede bloquear audio sin interacción previa */ }
 }
 function actualizarBotonSonido() {
-  $('btn-sonido').textContent = sonidoActivo ? 'Sonido activado' : 'Sonido apagado';
+  $('btn-sonido').textContent = sonidoActivo ? 'Voz activada' : 'Voz en silencio';
   $('btn-sonido').setAttribute('aria-pressed', String(sonidoActivo));
 }
 function estadoSistema(ok) {
@@ -161,7 +162,10 @@ async function refrescarVivo() {
       $('banner-texto').textContent = `${ultima.nivel === 'CRITICA' ? 'Alerta crítica' : 'Precaución'}: ${ultima.patente}, ${motivoAlerta(ultima)}, en ${ultima.pasaje || ultima.camara}`;
       $('banner').classList.remove('hidden');
       beep();
+      if (sonidoActivo && window.NexusVoz) window.NexusVoz.locutar(ultima, motivoAlerta(ultima));
     }
+    // Datos para la locutora de voz (ronda del demo)
+    window.__nexusVozData = { alertas, demo: esDemo, sonido: sonidoActivo };
     if (ultimoIdAlerta === null || (ultima && ultima.id > ultimoIdAlerta)) ultimoIdAlerta = ultima ? ultima.id : 0;
 
     $('lista-hotlist').innerHTML = hotlist.length ? hotlist.map((h) => `
@@ -1098,7 +1102,9 @@ $('btn-sonido').addEventListener('click', () => {
   sonidoActivo = !sonidoActivo;
   localStorage.setItem('nexus_sonido', sonidoActivo ? 'on' : 'off');
   actualizarBotonSonido();
+  if (window.__nexusVozData) window.__nexusVozData.sonido = sonidoActivo;
   if (sonidoActivo) beep();
+  else if (window.NexusVoz) window.NexusVoz.silenciar();
 });
 $('btn-usuario').addEventListener('click', () => $('menu-usuario').classList.toggle('hidden'));
 document.addEventListener('click', (ev) => { if (!ev.target.closest('#btn-usuario')) $('menu-usuario').classList.add('hidden'); });
@@ -1133,6 +1139,7 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleTimeString('es-C
     const opciones = '<option value="">—</option>' + c.regiones.map((r) => `<option>${esc(r)}</option>`).join('');
     $('c-region').innerHTML = opciones; $('n-region').innerHTML = opciones;
     exigirMotivo = c.exigirMotivo;
+    esDemo = !!c.demo;
     if (c.demo) {
       $('banner-demo').classList.remove('hidden');
       if (!$('motivo').value) $('motivo').value = 'Demostración';

@@ -416,6 +416,41 @@
         <p class="text-xs text-amber-100 mt-3">En el computador de la estación del dron: <code>python dron_puente.py --api-key &lt;esta clave&gt;</code></p>
       </div>
 
+      <div id="enlace-dron" class="card p-5 space-y-4" data-proto="puente">
+        <div class="card-head px-0 pt-0">
+          <h2 class="font-vial text-lg font-semibold tracking-wide">Conexión de drones</h2>
+          <span class="c2-seg">Conector de flota</span>
+        </div>
+        <p class="text-sm text-muted max-w-3xl">NEXUS trae el <b class="text-tinta">video</b> y la <b class="text-tinta">telemetría</b> del dron y corre la detección de calor humano, vehículos y fuego. <b class="text-tinta">No pilota</b>: el vuelo lo manda el piloto al mando (DGAC). El enlace lo hace el puente <code>dron_puente.py</code>, que corre en la estación del dron y habla el protocolo del fabricante en el lugar.</p>
+
+        <div class="grid md:grid-cols-3 gap-4 text-sm">
+          <div class="flex gap-3"><span class="c2-seal shrink-0">1</span><p><b class="text-tinta">Registra el dron.</b> Un administrador lo da de alta abajo y obtiene su clave de enlace (<code>nxd_…</code>).</p></div>
+          <div class="flex gap-3"><span class="c2-seal shrink-0">2</span><p><b class="text-tinta">Corre el puente</b> en la estación del dron con esa clave y el protocolo de tu equipo.</p></div>
+          <div class="flex gap-3"><span class="c2-seal shrink-0">3</span><p><b class="text-tinta">Listo.</b> El dron aparece en la Flota y sus detecciones llegan al mando en vivo.</p></div>
+        </div>
+
+        <div>
+          <span class="kpi-label">Protocolo del dron</span>
+          <div id="enlace-protos" class="flex flex-wrap gap-2 mt-2"></div>
+          <p id="enlace-detalle" class="text-xs text-muted mt-2"></p>
+        </div>
+
+        <div class="grid md:grid-cols-4 gap-3">
+          <label class="md:col-span-1"><span class="kpi-label">ID del dron</span><input id="enlace-id" placeholder="DRN-LINARES-01" class="input font-vial tracking-wide uppercase"></label>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between gap-3 mb-2">
+            <span class="kpi-label">Comando de enlace (en la estación del dron)</span>
+            <button type="button" id="enlace-copiar" class="btn-mini">Copiar comando</button>
+          </div>
+          <pre class="bg-noche border border-linea rounded-lg px-4 py-3 text-xs font-vial tracking-wide overflow-x-auto"><code id="enlace-cmd"></code></pre>
+          <p id="enlace-tele-nota" class="text-xs text-muted mt-2"></p>
+        </div>
+
+        <p class="text-xs text-muted border-t border-linea pt-3">La clave <code>nxd_…</code> la emite un administrador al registrar el dron; aquí no se maneja ni se guarda ninguna credencial. Enlace cifrado (TLS). Guía legal y de vuelo: <code>docs/DRONES.md</code>.</p>
+      </div>
+
       <form id="form-dron" class="card p-5 solo-admin space-y-3">
         <h2 class="font-vial text-lg font-semibold tracking-wide">Registrar dron</h2>
         <div class="grid md:grid-cols-4 gap-3">
@@ -676,5 +711,7 @@
   <script src="/app.js"></script>
   <script src="/agentes-lab.js" defer></script>
   <script src="/mapa-tactico.js" defer></script>
+  <script src="/drones-enlace.js" defer></script>
+  <script src="/voz-alertas.js" defer></script>
 </body>
 </html>
