@@ -4,7 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const { crearAntiRepeticion } = require('../lib/notify');
+const { crearAntiRepeticion, crearNotificador } = require('../lib/notify');
 
 const COOLDOWN = 5 * 60e3; // 5 minutos
 
@@ -67,4 +67,75 @@ test('las entradas vigentes NO se podan aunque se supere el máximo', () => {
   assert.equal(r.tamano(), max + 1, 'no se pierde ninguna vigente');
   // y todas siguen bloqueando correctamente
   assert.equal(r.registrar('HOT-0', t0 + 1), false);
+});
+
+// ---------------------------------------------------------------- olvidar: libera el cooldown
+test('olvidar libera el cooldown de una clave (permite reintentar al instante)', () => {
+  const r = crearAntiRepeticion(COOLDOWN);
+  const t0 = 7_000_000;
+  assert.equal(r.registrar('ZZ-9999', t0), true, 'primer registro');
+  assert.equal(r.registrar('ZZ-9999', t0 + 10), false, 'en cooldown: no repite');
+  assert.equal(r.olvidar('ZZ-9999'), true, 'olvidar quita la entrada existente');
+  assert.equal(r.registrar('ZZ-9999', t0 + 20), true, 'tras olvidar, se puede registrar de nuevo');
+  assert.equal(r.olvidar('NO-EXISTE'), false, 'olvidar una clave ausente devuelve false');
+});
+
+test('olvidar no afecta a otras claves ni deja entradas colgando', () => {
+  const r = crearAntiRepeticion(COOLDOWN);
+  const t0 = 7_100_000;
+  r.registrar('AA-0001', t0);
+  r.registrar('BB-0002', t0);
+  assert.equal(r.tamano(), 2);
+  r.olvidar('AA-0001');
+  assert.equal(r.tamano(), 1, 'solo se quita la clave indicada');
+  assert.equal(r.registrar('BB-0002', t0 + 10), false, 'la otra sigue en cooldown');
+});
+
+// --------------------------------------------- alerta: una caída transitoria NO silencia la alerta
+/** Reemplaza globalThis.fetch por un stub durante fn() y lo restaura al terminar. */
+async function conFetch(stub, fn) {
+  const original = globalThis.fetch;
+  globalThis.fetch = stub;
+  try { return await fn(); } finally { globalThis.fetch = original; }
+}
+
+const CFG = { telegramToken: 'T', telegramChatId: 'C', notifyCooldownMin: 5, timezone: 'America/Santiago' };
+const LOG_MUDO = { log() {}, error() {} };
+const ALERTA = { patente: 'KK-1234', motivo: 'robo', nivel: 'CRITICA', camara: 'CAM-1', ubicacion: 'Centro', timestamp: '2026-01-01T12:00:00Z' };
+
+test('alerta: si el envío falla, la misma patente se reintenta (no queda en cooldown)', async () => {
+  let llamadas = 0;
+  await conFetch(async () => { llamadas++; throw new Error('red caída'); }, async () => {
+    const n = crearNotificador(CFG, LOG_MUDO);
+    const r1 = await n.alerta(ALERTA);
+    assert.equal(r1.enviado, false, 'primer intento falla');
+    const r2 = await n.alerta(ALERTA); // misma patente, dentro del cooldown
+    assert.equal(r2.enviado, false, 'segundo intento también falla');
+    assert.notEqual(r2.razon, 'cooldown', 'NO debe bloquearse por cooldown tras una falla');
+    assert.equal(llamadas, 2, 'se reintentó el envío de verdad');
+  });
+});
+
+test('alerta: tras un envío exitoso sí se respeta el cooldown (se evita el duplicado)', async () => {
+  let llamadas = 0;
+  await conFetch(async () => { llamadas++; return { ok: true }; }, async () => {
+    const n = crearNotificador(CFG, LOG_MUDO);
+    const r1 = await n.alerta(ALERTA);
+    assert.equal(r1.enviado, true, 'envío exitoso');
+    const r2 = await n.alerta(ALERTA); // misma patente, dentro del cooldown
+    assert.equal(r2.enviado, false);
+    assert.equal(r2.razon, 'cooldown', 'tras éxito, la repetición inmediata se bloquea');
+    assert.equal(llamadas, 1, 'no se reenvía dentro del cooldown');
+  });
+});
+
+test('alerta: una respuesta HTTP de error también libera el cooldown para reintentar', async () => {
+  let llamadas = 0;
+  await conFetch(async () => { llamadas++; return { ok: false, status: 503 }; }, async () => {
+    const n = crearNotificador(CFG, LOG_MUDO);
+    await n.alerta(ALERTA);
+    const r2 = await n.alerta(ALERTA);
+    assert.notEqual(r2.razon, 'cooldown', 'un 5xx transitorio no debe silenciar la alerta');
+    assert.equal(llamadas, 2);
+  });
 });
