@@ -4,7 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const { crearAntiRepeticion, crearNotificador } = require('../lib/notify');
+const { crearAntiRepeticion, crearNotificador, escaparMarkdown } = require('../lib/notify');
 
 const COOLDOWN = 5 * 60e3; // 5 minutos
 
@@ -137,5 +137,33 @@ test('alerta: una respuesta HTTP de error también libera el cooldown para reint
     const r2 = await n.alerta(ALERTA);
     assert.notEqual(r2.razon, 'cooldown', 'un 5xx transitorio no debe silenciar la alerta');
     assert.equal(llamadas, 2);
+  });
+});
+
+test('escaparMarkdown neutraliza los caracteres que rompen el Markdown de Telegram', () => {
+  assert.equal(escaparMarkdown('robo *grave*'), 'robo \\*grave\\*');
+  assert.equal(escaparMarkdown('a_b `c` [d]'), 'a\\_b \\`c\\` \\[d]');
+  // El texto normal no se altera (no cambia el mensaje del caso feliz)
+  assert.equal(escaparMarkdown('robo con violencia'), 'robo con violencia');
+  assert.equal(escaparMarkdown(null), '');
+  assert.equal(escaparMarkdown(undefined), '');
+});
+
+test('alerta: un motivo con Markdown no rompe el envío y va escapado en el cuerpo', async () => {
+  let cuerpo = null;
+  await conFetch(async (_url, opts) => { cuerpo = JSON.parse(opts.body); return { ok: true }; }, async () => {
+    const n = crearNotificador(CFG, LOG_MUDO);
+    // motivo, ubicación y cámara con caracteres que antes provocaban HTTP 400 y perdían la alerta
+    const r = await n.alerta({
+      patente: 'KK-1234', motivo: 'vehículo *robado* (causa_123)', nivel: 'CRITICA',
+      camara: 'CAM_[1]', ubicacion: 'Av. `Siempre` Viva', timestamp: '2026-01-01T12:00:00Z',
+    });
+    assert.equal(r.enviado, true, 'la alerta sí se envía pese a los caracteres especiales');
+    assert.equal(cuerpo.parse_mode, 'Markdown');
+    assert.ok(cuerpo.text.includes('vehículo \\*robado\\* (causa\\_123)'), 'motivo escapado');
+    assert.ok(cuerpo.text.includes('Av. \\`Siempre\\` Viva'), 'ubicación escapada');
+    assert.ok(cuerpo.text.includes('CAM\\_\\[1]'), 'cámara escapada');
+    // Sin caracteres de Markdown sin escapar provenientes de los campos dinámicos
+    assert.ok(!/Motivo: vehículo \*robado\*/.test(cuerpo.text), 'no queda Markdown crudo del motivo');
   });
 });
