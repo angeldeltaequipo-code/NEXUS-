@@ -1,5 +1,5 @@
 # NEXUS-LPR — Nodo edge (una instancia por cámara)
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     OPENCV_FFMPEG_CAPTURE_OPTIONS="rtsp_transport;tcp"
