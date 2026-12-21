@@ -273,3 +273,34 @@
 .btn-ubic{flex:0 0 auto;width:40px;height:40px;border-radius:10px;cursor:pointer;display:grid;place-items:center;
   background:rgba(47,106,102,.16);border:1px solid rgba(90,196,186,.4);color:#CFF3EE}
 .btn-ubic:hover{background:rgba(47,106,102,.3)}
+
+/* ---- NEXUS Hogar: clientes residenciales ---- */
+.hg-aviso{border:1px solid #F2B640;color:#F2B640;border-radius:8px;padding:.6rem .9rem;font-size:.85rem}
+.hg-kpis{display:grid;grid-template-columns:repeat(2,1fr)}
+.hg-kpis .kpi{border-bottom:1px solid #24394D}
+.hg-cols{display:grid;gap:1.5rem;align-items:start}
+@media(min-width:1024px){.hg-kpis{grid-template-columns:repeat(4,1fr)}.hg-kpis .kpi{border-bottom:0;border-right:1px solid #24394D}.hg-kpis .kpi:last-child{border-right:0}.hg-cols{grid-template-columns:22rem 1fr}}
+.hg-campo{display:block}
+.hg-campo>span{display:block;font-size:.8rem;color:#8EA2B5;margin-bottom:.3rem}
+.hg-plan{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.hg-plan-btn{border:1px solid #24394D;border-radius:8px;padding:.6rem .7rem;text-align:left;color:#E7EDF2;background:#0E1A26}
+.hg-plan-btn b{display:block;font-family:"Barlow Condensed",Barlow,sans-serif;font-size:1.15rem;font-weight:600;letter-spacing:.01em}
+.hg-plan-btn small{color:#8EA2B5;font-size:.8rem}
+.hg-plan-on{border-color:#FFD23F;background:rgba(255,210,63,.08)}
+.hg-plan-on small{color:#FFD23F}
+.hg-lista>li{padding:1rem 1.25rem;border-bottom:1px solid #24394D}
+.hg-lista>li:last-child{border-bottom:0}
+.hg-cab{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
+.hg-nombre{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:1.3rem;font-weight:600;letter-spacing:.01em}
+.hg-precio{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.hg-dato{font-size:.85rem;color:#8EA2B5;margin-top:.2rem}
+.hg-acc{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.75rem}
+.hg-acc .input{width:auto;padding:.3rem .5rem;font-size:.8rem}
+.hg-acc .hg-cam{width:8.5rem}
+.hg-paso{background:#FFD23F;color:#12181E;border-radius:6px;font-size:.8rem;font-weight:600;padding:.35rem .7rem}
+.hg-paso:hover{background:#FFE07A}
+.hg-peligro{color:#F0464C;border-color:rgba(240,70,76,.5)}
+.hg-link{margin-top:.75rem;border:1px dashed #FFD23F;border-radius:8px;padding:.7rem .8rem}
+.hg-link p{font-size:.8rem;color:#8EA2B5;margin-bottom:.4rem}
+.hg-link div{display:flex;flex-wrap:wrap;gap:.5rem}
+.hg-link input{flex:1;min-width:12rem}

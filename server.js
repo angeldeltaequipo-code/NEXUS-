@@ -18,6 +18,7 @@ const { crearFederacion } = require('./lib/federacion');
 const seg = require('./lib/seguridad');
 const { registrarDrones } = require('./lib/drones');
 const { crearMando } = require('./lib/mando');
+const { registrarHogar } = require('./lib/hogar');
 const { crearPrediccion } = require('./lib/prediccion');
 const { crearCentinela } = require('./lib/centinela');
 const { registrarExpedientes } = require('./lib/expediente');
@@ -1018,6 +1019,8 @@ function crearApp(cfg, log = console) {
   registrarDrones(app, { db, cfg, auth, sesion, alcance, auditar, conMotivo, notificador, seg, claves, express, mando });
   // ---- mando: incidentes, unidades en terreno y despacho
   mando.registrarRutas(app, { auth, sesion, alcance, auditar });
+  // ---- NEXUS Hogar: clientes residenciales y su panel privado
+  registrarHogar(app, { db, cfg, sesion, auditar });
 
   // ---- Vigía de integridad: revisa periódicamente que la auditoría no haya sido alterada
   let integridadActual = { ok: true, registros: 0, revisado: null };

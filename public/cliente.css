@@ -1,0 +1,31 @@
+/* NEXUS Hogar — panel del cliente (se abre desde el link privado, en el celular) */
+.cl{background:#0B1420;color:#E7EDF2;font-family:Barlow,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+.cl .hidden{display:none}
+.cl-top{display:flex;justify-content:space-between;align-items:baseline;padding:1.25rem 1.5rem 0;max-width:30rem;width:100%;margin:0 auto}
+.cl-marca{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:1.35rem;letter-spacing:.02em}
+.cl-marca b{color:#FFD23F;font-weight:700}
+.cl-comuna{font-size:.85rem;color:#8EA2B5}
+.cl-main{flex:1;padding:2.25rem 1.5rem 1.5rem;max-width:30rem;width:100%;margin:0 auto}
+.cl-hola{font-size:1rem;color:#5AC4BA;font-weight:500;margin-bottom:.5rem}
+.cl-h1{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:2.9rem;line-height:.98;letter-spacing:-.005em;margin-bottom:.9rem;text-wrap:balance}
+.cl-h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;font-size:1.5rem;margin:2.25rem 0 .75rem}
+.cl-suave{color:#8EA2B5;font-size:1.05rem;line-height:1.45}
+.cl-camaras{margin-top:1.75rem;border-top:1px solid #1F3246}
+.cl-camaras li{display:flex;align-items:center;gap:.9rem;padding:1rem 0;border-bottom:1px solid #1F3246}
+.cl-lente{flex:none;width:2.5rem;height:2.5rem;border-radius:50%;border:2px solid #5AC4BA;display:grid;place-items:center}
+.cl-lente::after{content:"";width:.8rem;height:.8rem;border-radius:50%;background:#5AC4BA}
+.cl-cam-nombre{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;font-size:1.5rem;line-height:1.1}
+.cl-cam-modelo{font-size:.85rem;color:#8EA2B5}
+.cl-garantia{margin-top:1.5rem;background:#FFD23F;color:#12181E;border-radius:14px;padding:1.1rem 1.25rem;display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.cl-eti{font-size:.85rem;font-weight:600;opacity:.7}
+.cl-garantia-fecha{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:1.75rem;line-height:1.1}
+.cl-pill{flex:none;background:#12181E;color:#FFD23F;border-radius:999px;padding:.35rem .8rem;font-size:.85rem;font-weight:600}
+.cl-pasos{counter-reset:paso}
+.cl-pasos li{counter-increment:paso;display:flex;gap:.9rem;align-items:baseline;padding:.45rem 0;font-size:1.05rem;line-height:1.4}
+.cl-pasos li::before{content:counter(paso);flex:none;font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:1.3rem;color:#FFD23F;width:1rem}
+.cl-nota{margin-top:1.25rem;font-size:.9rem;color:#8EA2B5;line-height:1.45}
+.cl-pie{position:sticky;bottom:0;padding:1rem 1.5rem calc(1rem + env(safe-area-inset-bottom));background:linear-gradient(rgba(11,20,32,0),#0B1420 28%);max-width:30rem;width:100%;margin:0 auto;text-align:center}
+.cl-cta{display:block;background:#E7EDF2;color:#0B1420;border-radius:12px;padding:1rem;font-weight:600;font-size:1.1rem;text-decoration:none}
+.cl-cta:hover{background:#fff}
+.cl-cta:focus-visible{outline:3px solid #FFD23F;outline-offset:3px}
+.cl-fono{margin-top:.6rem;font-size:.85rem;color:#8EA2B5}

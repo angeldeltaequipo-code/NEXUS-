@@ -16,7 +16,8 @@
   var voz = function () { return window.NexusVoz; };
   var sonidoOn = function () { return !window.__nexusVozData || window.__nexusVozData.sonido !== false; };
   var ultimaAlerta = null;
-  var tabAtenea = null;   // pestaña activa del panel; en 'chat' ATENEA no se reabre sola
+  var tabAtenea = null;   // pestaña activa del panel; en las vistas de trabajo (chat, hogar) ATENEA no se reabre sola
+  var TABS_SIN_ATENEA = { chat: true, hogar: true };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -220,7 +221,7 @@
   // Protocolo enjambre: un dron perdió el enlace en vuelo (posible ataque)
   var enjambreVistos = {};
   function presentarEnjambre(inc) {
-    if (tabAtenea !== 'chat') minimizar(false);
+    if (!TABS_SIN_ATENEA[tabAtenea]) minimizar(false);
     var html = '<b>⚠ Protocolo enjambre.</b> ' + esc(inc.titulo) + '. Converger sensores y unidades a la última posición para recuperar el dron e interceptar al atacante. <b>¿Desplazo la respuesta?</b>';
     var cta = [
       { texto: 'Enviar patrulla', crit: true, accion: function (b) { despacharAInc(inc.id, 'patrulla', b); } },
@@ -242,7 +243,7 @@
     if (ev.id != null && casosVistos[ev.id]) return;   // ya presentado
     ev.motivo = motivo || ev.motivo;
     var critica = ev.nivel === 'CRITICA';
-    if (tabAtenea !== 'chat') minimizar(false);   // en el Chat no se reabre para no taparlo
+    if (!TABS_SIN_ATENEA[tabAtenea]) minimizar(false);   // en el Chat no se reabre para no taparlo
     var placa = window.NexusPlaca ? window.NexusPlaca(ev.patente) : esc(ev.patente);
     var lugar = ev.pasaje || ev.camara || 'la red';
     var html = '<b>' + (critica ? 'Alerta crítica' : 'Precaución') + '.</b> ' + placa + ' — ' + esc(motivo || 'en lista de alerta')
@@ -552,11 +553,13 @@
     tabAtenea = tab;
     var d = $('atenea'); if (!d) return;
     var fab = $('atn-fab');
-    if (tab === 'chat') {
+    if (TABS_SIN_ATENEA[tab]) {
       if (!d.classList.contains('min')) { minimizar(true); minPorChat = true; }
       if (fab) fab.style.display = 'none';   // en el Chat, ATENEA se aparta por completo
     } else if (minPorChat) {
       minPorChat = false; minimizar(false);
+    } else if (fab && d.classList.contains('min')) {
+      fab.style.display = 'flex';   // estaba minimizada antes de entrar: su botón vuelve a quedar a mano
     }
   }
 
