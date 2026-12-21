@@ -553,7 +553,7 @@ function crearApp(cfg, log = console) {
 
   /** GET /api/eventos — Últimos 50 eventos (o desde un id) */
   app.get('/api/eventos', sesion, (req, res) => {
-    const limite = Math.min(Number(req.query.limit) || 50, 200);
+    const limite = seg.limiteSeguro(req.query.limit, 50, 200);
     const al = alcance(req);
     // Lo más reciente según la hora de captura (una lectura entregada tarde no salta al inicio del feed)
     const desde = new Date(Date.now() - 6 * 3600e3).toISOString();
@@ -822,7 +822,7 @@ function crearApp(cfg, log = console) {
     if (q.camara) { where.push('camara = ?'); args.push(String(q.camara)); }
     if (q.region) { where.push('region = ?'); args.push(String(q.region)); }
     if (q.solo_alertas === '1' || q.solo_alertas === 'true') where.push('nivel IS NOT NULL');
-    const limite = Math.min(Number(q.limit) || 500, 5000);
+    const limite = seg.limiteSeguro(q.limit, 500, 5000);
     const sql = `SELECT * FROM eventos ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
     return db.prepare(sql).all(...args, limite);
   }
@@ -1131,7 +1131,7 @@ function crearApp(cfg, log = console) {
   });
 
   app.get('/api/auditoria', soloAdminNacional, (req, res) => {
-    const limite = Math.min(Number(req.query.limit) || 200, 2000);
+    const limite = seg.limiteSeguro(req.query.limit, 200, 2000);
     res.json(db.prepare('SELECT * FROM auditoria ORDER BY id DESC LIMIT ?').all(limite));
   });
 

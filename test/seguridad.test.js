@@ -69,6 +69,28 @@ test('política de contraseñas', () => {
   assert.equal(seg.problemaPassword('una frase larga y facil de recordar'), null);
 });
 
+test('limiteSeguro: clampa el limit de consulta y neutraliza el LIMIT -1 de SQLite', () => {
+  // valores válidos se respetan
+  assert.equal(seg.limiteSeguro('5', 50, 200), 5);
+  assert.equal(seg.limiteSeguro(5, 50, 200), 5);
+  // por encima del máximo se recorta al tope
+  assert.equal(seg.limiteSeguro('99999', 50, 200), 200);
+  assert.equal(seg.limiteSeguro('500', 500, 5000), 500);
+  // ausente / vacío / basura → valor por defecto
+  assert.equal(seg.limiteSeguro(undefined, 50, 200), 50);
+  assert.equal(seg.limiteSeguro('', 50, 200), 50);
+  assert.equal(seg.limiteSeguro('abc', 200, 2000), 200);
+  // cero y negativos NO deben pasar (en SQLite LIMIT -1 = sin tope → fuga de datos)
+  assert.equal(seg.limiteSeguro('0', 50, 200), 50);
+  assert.equal(seg.limiteSeguro('-1', 50, 200), 50);
+  assert.equal(seg.limiteSeguro('-999', 500, 5000), 500);
+  // los decimales se truncan a entero (un real no debe llegar al SQL)
+  assert.equal(seg.limiteSeguro('1.9', 50, 200), 1);
+  assert.equal(seg.limiteSeguro('7.5', 50, 200), 7);
+  // el defecto nunca puede superar el máximo
+  assert.equal(seg.limiteSeguro(undefined, 500, 200), 200);
+});
+
 test('administrador sin 2FA solo puede configurarlo; luego el ingreso exige el código', async () => {
   const s = await levantar();
   const l = await s.req('POST', '/api/login', { body: { usuario: 'admin', password: ADMIN } });
