@@ -23,7 +23,10 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: NODE_NAME
-        value: "NEXUS-LPR"
+        value: "NEXUS Security"
+      # NEXUS Hogar: WhatsApp de ventas y soporte que ven los clientes en su panel (formato 569XXXXXXXX)
+      - key: HOGAR_WHATSAPP
+        value: "56922114815"
       - key: ADMIN_PASSWORD      # se genera sola; véala en Render → Environment, y cámbiela al entrar
         generateValue: true
       # Clave maestra: cifra fotos, respaldos y secretos 2FA, y firma la bitácora.

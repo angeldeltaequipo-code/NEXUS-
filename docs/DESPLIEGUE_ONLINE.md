@@ -37,7 +37,14 @@ primera carga tarda cerca de un minuto y los datos ficticios se vuelven a genera
 2. Render crea el servicio `nexus-lpr-central` con un disco de 1 GB para la base de datos.
 3. En el servicio → **Environment**, copie `ADMIN_PASSWORD` (generada al azar), entre al
    panel como `admin` y cámbiela.
+   Al primer ingreso el sistema le pide activar la **verificación en dos pasos** (app Google
+   Authenticator o similar) y le entrega 10 códigos de recuperación: guárdelos.
 4. Complete `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` si quiere alertas al celular.
+5. Copie también `NEXUS_MASTER_KEY` a un lugar seguro: sin ella no se pueden leer los respaldos.
+
+Este es el sistema donde van los **clientes reales de NEXUS Hogar** (pestaña Hogar). La
+demostración pública tiene clave conocida: nunca ingrese clientes reales ahí. En producción no
+existe el usuario `demo` y las actualizaciones se publican a mano (**Manual Deploy**).
 
 **Costo de referencia** (verifique en render.com/pricing): instancia Starter siempre
 encendida (US$7/mes) + disco a US$0,25 por GB al mes.
