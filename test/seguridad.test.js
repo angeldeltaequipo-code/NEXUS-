@@ -91,6 +91,29 @@ test('limiteSeguro: clampa el limit de consulta y neutraliza el LIMIT -1 de SQLi
   assert.equal(seg.limiteSeguro(undefined, 500, 200), 200);
 });
 
+test('celdaCsv: neutraliza la inyección de fórmulas y entrecomilla el valor', () => {
+  // texto normal: solo se entrecomilla
+  assert.equal(seg.celdaCsv('BBCC-12'), '"BBCC-12"');
+  assert.equal(seg.celdaCsv('Pasaje Los Robles 123'), '"Pasaje Los Robles 123"');
+  // valores de riesgo (empiezan con = + - @ o control): se antepone comilla simple
+  assert.equal(seg.celdaCsv('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
+  assert.equal(seg.celdaCsv('+1+1'), `"'+1+1"`);
+  assert.equal(seg.celdaCsv('-2+3'), `"'-2+3"`);
+  assert.equal(seg.celdaCsv('@SUM(A1)'), `"'@SUM(A1)"`);
+  assert.equal(seg.celdaCsv('\tcmd'), `"'\tcmd"`);
+  assert.equal(seg.celdaCsv('\rojo'), `"'\rojo"`);
+  assert.equal(seg.celdaCsv('\nformula'), `"'\nformula"`);
+  // las comillas internas se duplican (formato CSV estándar)
+  assert.equal(seg.celdaCsv('cámara "norte"'), '"cámara ""norte"""');
+  // comas y saltos de línea quedan dentro del campo entrecomillado, sin romper columnas
+  assert.equal(seg.celdaCsv('rojo, muy visible'), '"rojo, muy visible"');
+  // nulos / indefinidos / números → celda vacía o su texto
+  assert.equal(seg.celdaCsv(null), '""');
+  assert.equal(seg.celdaCsv(undefined), '""');
+  assert.equal(seg.celdaCsv(0), '"0"');
+  assert.equal(seg.celdaCsv(87), '"87"');
+});
+
 test('administrador sin 2FA solo puede configurarlo; luego el ingreso exige el código', async () => {
   const s = await levantar();
   const l = await s.req('POST', '/api/login', { body: { usuario: 'admin', password: ADMIN } });

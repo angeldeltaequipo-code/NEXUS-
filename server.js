@@ -836,16 +836,10 @@ function crearApp(cfg, log = console) {
   app.get('/api/historial.csv', sesion, conMotivo, (req, res) => {
     const filas = consultarHistorial(req.query, req);
     auditar(req, 'HISTORIAL_EXPORTAR', { ...req.query, resultados: filas.length });
-    // Neutraliza la inyección de fórmulas en planillas (Excel/Sheets/LibreOffice):
-    // un valor que empieza con = + - @ o un control (tab/CR) se interpretaría como
-    // fórmula al abrir el CSV. Datos de origen externo (motivo de la hotlist, OCR,
-    // nombres de cámara de nodos federados) llegan a estas columnas, así que se
-    // antepone una comilla simple para forzar que la celda sea texto.
-    const esc = (v) => {
-      let s = String(v ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
+    // Neutraliza la inyección de fórmulas en planillas (Excel/Sheets/LibreOffice).
+    // Datos de origen externo (motivo de la hotlist, OCR, nombres de cámara de nodos
+    // federados) llegan a estas columnas, así que cada valor pasa por seg.celdaCsv.
+    const esc = seg.celdaCsv;
     const csv = ['id,fecha_hora_local,patente,estado,nivel,confianza,camara,ubicacion']
       .concat(filas.map((e) => [e.id, new Date(e.timestamp).toLocaleString('es-CL', { timeZone: cfg.timezone }),
         e.patente, e.estado, e.nivel, e.confianza, e.camara, e.pasaje].map(esc).join(',')))
