@@ -103,6 +103,12 @@ test('celdaCsv: neutraliza la inyección de fórmulas y entrecomilla el valor', 
   assert.equal(seg.celdaCsv('\tcmd'), `"'\tcmd"`);
   assert.equal(seg.celdaCsv('\rojo'), `"'\rojo"`);
   assert.equal(seg.celdaCsv('\nformula'), `"'\nformula"`);
+  // bypass con espacios iniciales: varias planillas los descartan antes de evaluar la fórmula
+  assert.equal(seg.celdaCsv(' =1+1'), `"' =1+1"`);
+  assert.equal(seg.celdaCsv('   @SUM(A1)'), `"'   @SUM(A1)"`);
+  assert.equal(seg.celdaCsv('\u00a0-2+3'), `"'\u00a0-2+3"`); // espacio no separable (NBSP)
+  // un espacio inicial SIN disparador sigue siendo texto normal (no se le antepone comilla)
+  assert.equal(seg.celdaCsv(' Pasaje Los Robles'), '" Pasaje Los Robles"');
   // las comillas internas se duplican (formato CSV estándar)
   assert.equal(seg.celdaCsv('cámara "norte"'), '"cámara ""norte"""');
   // comas y saltos de línea quedan dentro del campo entrecomillado, sin romper columnas
